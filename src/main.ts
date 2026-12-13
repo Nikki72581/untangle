@@ -4,6 +4,7 @@ import { ArrowView } from './arrow';
 import { Theme, buildCube } from './board';
 import { cellKey } from './cube';
 import { setupPwa } from './pwa';
+import { PALETTES, arrowColor, paletteById } from './palettes';
 import { ArrowDef, Level, findBlocker, generateLevel, occupancy } from './level';
 
 const MAX_HEARTS = 3;
@@ -13,6 +14,8 @@ const MAX_UNDOS = 3;
 const LEVEL_KEY = 'untangle.level';
 const THEME_KEY = 'untangle.theme';
 const SAVE_KEY = 'untangle.save';
+const PALETTE_KEY = 'untangle.palette';
+const GRID_KEY = 'untangle.grid';
 const SAVE_VERSION = 1;
 const HINT_TEXT = 'DRAG TO TURN · TAP AN ARROW · IT SLIDES WHERE IT POINTS';
 
@@ -68,6 +71,8 @@ class Game {
   private history: Move[] = [];
   private over = false;
   private themePref: ThemePref = (localStorage.getItem(THEME_KEY) as ThemePref) || 'auto';
+  private palette = paletteById(localStorage.getItem(PALETTE_KEY));
+  private showGrid = localStorage.getItem(GRID_KEY) !== 'off';
 
   private camAnim: { from: THREE.Vector3; to: THREE.Vector3; t: number } | null = null;
 
@@ -123,7 +128,7 @@ class Game {
     document.querySelectorAll('#segTheme button').forEach((b) =>
       b.classList.toggle('on', (b as HTMLElement).dataset.v === this.themePref));
     this.ambient.intensity = dark ? 1.25 : 1.3;
-    this.cube?.setTheme(t);
+    this.cube?.setLook(t, this.showGrid);
   }
 
   // ---------- level ----------
@@ -145,12 +150,12 @@ class Game {
     const { N, arrows } = this.level;
     // Bigger grids are scaled down so the cube stays the same size and the arrows get smaller.
     this.root.scale.setScalar(CUBE_SIZE / N);
-    this.cube = buildCube(N, CUBE_SIZE, this.theme());
+    this.cube = buildCube(N, CUBE_SIZE, this.theme(), this.showGrid);
     this.root.add(this.cube.core);
     this.scene.add(this.cube.shadow);
 
     for (const a of arrows) {
-      const v = new ArrowView(a, N);
+      const v = new ArrowView(a, N, arrowColor(this.palette, a.id));
       this.views.push(v);
       this.root.add(v.group);
     }
@@ -386,8 +391,48 @@ class Game {
       b.addEventListener('click', () => this.setThemePref(b.dataset.v as ThemePref)));
     $('themeBtn').addEventListener('click', () => this.setThemePref(this.theme() === 'dark' ? 'light' : 'dark'));
 
+    document.querySelectorAll<HTMLElement>('#segGrid button').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.showGrid = b.dataset.v === 'on';
+        localStorage.setItem(GRID_KEY, this.showGrid ? 'on' : 'off');
+        this.applyTheme();
+        this.updateSettings();
+      }));
+
+    // One button per colour theme, with a preview of its colours.
+    const list = $('paletteList');
+    for (const p of PALETTES) {
+      const b = document.createElement('button');
+      b.className = 'palette';
+      b.dataset.id = p.id;
+      b.setAttribute('role', 'radio');
+      b.innerHTML = `<span class="palette-name">${p.name}</span><span class="palette-dots">${
+        p.colors.map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;
+      b.addEventListener('click', () => this.setPalette(p.id));
+      list.append(b);
+    }
+    this.updateSettings();
+
     $('hintBtn').addEventListener('click', () => this.hint());
     $('undoBtn').addEventListener('click', () => this.undo());
+  }
+
+  private setPalette(id: string) {
+    this.palette = paletteById(id);
+    localStorage.setItem(PALETTE_KEY, this.palette.id);
+    for (const v of this.views) v.setColor(arrowColor(this.palette, v.def.id));
+    this.updateSettings();
+  }
+
+  /** Reflect the grid and colour-theme choices in the Settings pane. */
+  private updateSettings() {
+    document.querySelectorAll<HTMLElement>('#segGrid button').forEach((b) =>
+      b.classList.toggle('on', (b.dataset.v === 'on') === this.showGrid));
+    document.querySelectorAll<HTMLElement>('#paletteList .palette').forEach((b) => {
+      const on = b.dataset.id === this.palette.id;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
   }
 
   private setThemePref(p: ThemePref) {

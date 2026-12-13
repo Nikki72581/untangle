@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
 
-const LIFT = 0.1; // how far the arrow's centre line sits above the cube face
+const LIFT = 0.07; // how far the arrow's centre line sits above the cube face
 const SPACING = 0.08; // arc-length distance between shaft cross-sections
 const RING = 8; // vertices around each shaft cross-section
 const BODY_R = 0.16; // half-width of the arrow's shaft
-const FLAT = 0.32; // shaft thickness relative to its width
+const FLAT = 0.2; // shaft thickness relative to its width (lower = flatter)
 
 const sphereGeo = new THREE.SphereGeometry(1, 16, 10);
 const headGeo = (() => {
@@ -15,10 +15,13 @@ const headGeo = (() => {
   s.lineTo(0.36, -0.06);
   s.quadraticCurveTo(0, 0.04, -0.36, -0.06);
   s.lineTo(0, 0.44);
-  const g = new THREE.ExtrudeGeometry(s, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 });
-  // Shape is drawn in XY pointing +Y; lay it flat so it points +Z with thickness on Y.
+  const depth = 0.03;
+  const bevel = 0.012;
+  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2 });
+  // Shape is drawn in XY pointing +Y; lay it flat so it points +Z with thickness on Y,
+  // centred on the shaft's centre line.
   g.rotateX(Math.PI / 2);
-  g.translate(0, 0.03, 0);
+  g.translate(0, depth / 2, 0);
   return g;
 })();
 
@@ -60,9 +63,9 @@ export class ArrowView {
   private base: THREE.Color;
   private count: number;
 
-  constructor(readonly def: ArrowDef, N: number) {
+  constructor(readonly def: ArrowDef, N: number, color: string) {
     this.buildPath(N);
-    this.base = new THREE.Color(def.color);
+    this.base = new THREE.Color(color);
     this.mat = new THREE.MeshStandardMaterial({ color: this.base, roughness: 0.6, metalness: 0, transparent: true });
 
     this.count = Math.ceil(this.bodyLen / SPACING) + 1;
@@ -91,7 +94,7 @@ export class ArrowView {
       if (!eq(a.n, b.n)) {
         // Crossing a cube edge: bend around it. The step that wrapped was along b's normal.
         const bend = v3(a.n).add(v3(b.n)).normalize();
-        const edge = v3(a.p).multiplyScalar(0.5).addScaledVector(v3(b.n), 0.5).addScaledVector(bend, LIFT + 0.05);
+        const edge = v3(a.p).multiplyScalar(0.5).addScaledVector(v3(b.n), 0.5).addScaledVector(bend, LIFT + 0.03);
         push(edge, bend);
       }
       push(v3(toWorld(b, LIFT)), v3(b.n));
@@ -198,6 +201,12 @@ export class ArrowView {
 
   glow() {
     this.glowT = 2.2;
+  }
+
+  /** Repaint (when the player picks another colour theme). */
+  setColor(color: string) {
+    this.base.set(color);
+    this.mat.color.copy(this.base);
   }
 
   /** Already gone (restoring a saved game): hide without animating. */

@@ -4,7 +4,6 @@ export interface ArrowDef {
   id: number;
   cells: Cell[]; // tail → head
   dir: V3; // direction the head is facing
-  color: string;
 }
 
 export interface Level {
@@ -14,17 +13,6 @@ export interface Level {
   difficulty: Difficulty;
 }
 
-// Drawn from Sandfall's palettes, picked to stay distinct from each other.
-export const ARROW_COLORS = [
-  '#d16942', // rust
-  '#7eaea3', // teal
-  '#eba65d', // gold
-  '#a497c0', // lilac
-  '#2f5d52', // pine
-  '#df8768', // coral
-  '#87a0b3', // slate
-  '#a6436c', // berry
-];
 
 export function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -172,7 +160,7 @@ function build(N: number, rng: () => number, o: BuildOptions): ArrowDef[] {
     }
 
     const id = arrows.length;
-    arrows.push({ id, cells: best.path, dir: best.dir, color: ARROW_COLORS[id % ARROW_COLORS.length] });
+    arrows.push({ id, cells: best.path, dir: best.dir });
     for (const c of best.path) occ.set(cellKey(c), id);
     for (const c of best.line) {
       const k = cellKey(c);

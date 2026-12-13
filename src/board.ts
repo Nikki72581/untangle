@@ -9,7 +9,7 @@ const PALETTE = {
   dark: { face: '#5e564c', line: '#72695e', dot: '#81776b', shadow: 'rgba(0,0,0,0.6)' },
 };
 
-function faceTexture(N: number, theme: Theme) {
+function faceTexture(N: number, theme: Theme, grid: boolean) {
   const p = PALETTE[theme];
   const cell = Math.max(24, Math.min(64, Math.floor(2048 / N)));
   const c = document.createElement('canvas');
@@ -17,6 +17,7 @@ function faceTexture(N: number, theme: Theme) {
   const g = c.getContext('2d')!;
   g.fillStyle = p.face;
   g.fillRect(0, 0, c.width, c.height);
+  if (!grid) return finish(c);
   g.strokeStyle = p.line;
   g.lineWidth = 2;
   for (let i = 1; i < N; i++) {
@@ -35,6 +36,10 @@ function faceTexture(N: number, theme: Theme) {
       g.fill();
     }
   }
+  return finish(c);
+}
+
+function finish(c: HTMLCanvasElement) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -54,11 +59,12 @@ function shadowTexture(color: string) {
 }
 
 /**
- * A soft, paper-coloured cube with a faint N×N cell grid on every face.
+ * A soft, paper-coloured cube with a faint N×N cell grid on every face
+ * (the grid can be switched off in Settings).
  * `core` is built in cell units (side N) and gets scaled by the caller;
  * `shadow` is in world units, for a cube that appears `size` wide.
  */
-export function buildCube(N: number, size: number, theme: Theme) {
+export function buildCube(N: number, size: number, theme: Theme, grid: boolean) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
   const core = new THREE.Mesh(new RoundedBoxGeometry(N, N, N, 4, 0.18), mat);
 
@@ -67,15 +73,15 @@ export function buildCube(N: number, size: number, theme: Theme) {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = -size / 2 - 0.9;
 
-  const setTheme = (t: Theme) => {
+  const setLook = (t: Theme, showGrid: boolean) => {
     mat.map?.dispose();
-    mat.map = faceTexture(N, t);
+    mat.map = faceTexture(N, t, showGrid);
     mat.needsUpdate = true;
     shadowMat.map?.dispose();
     shadowMat.map = shadowTexture(PALETTE[t].shadow);
     shadowMat.needsUpdate = true;
   };
-  setTheme(theme);
+  setLook(theme, grid);
 
-  return { core, shadow, setTheme };
+  return { core, shadow, setLook };
 }

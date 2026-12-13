@@ -91,7 +91,17 @@
               <button data-v="auto">AUTO</button><button data-v="light">LIGHT</button><button data-v="dark">DARK</button>
             </div>
           </div>
-          <p class="setting-note">Appearance Auto follows your device.</p>
+          <div class="setting">
+            <span class="setting-label">Grid on cube</span>
+            <div class="seg" id="segGrid" role="group" aria-label="Grid on cube">
+              <button data-v="on">ON</button><button data-v="off">OFF</button>
+            </div>
+          </div>
+          <div class="setting stacked">
+            <span class="setting-label">Arrow colors</span>
+            <div class="palettes" id="paletteList" role="radiogroup" aria-label="Arrow colors"></div>
+          </div>
+          <p class="setting-note">Appearance Auto follows your device. High Contrast colors stay distinct for colorblind players.</p>
           <button class="menu-btn back" data-back>BACK</button>
         </div>
 

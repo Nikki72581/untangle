@@ -37,6 +37,8 @@ The cube's grid grows with the arrow count while the cube stays the same size on
 - **Hint** (light bulb) turns the cube to an arrow that can leave right now.
 - **Menu:** the game opens on a title screen (Play / Continue, Restart level, Settings, Install app, New game). The pause button (top left) or Esc opens the same menu during play.
 
+**Settings:** Appearance (Auto / Light / Dark), Grid on cube (on / off), and Arrow colors — eight colour themes: Classic, six drawn from Sandfall's scenes (River Valley, Desert Dusk, Coastal Morning, Autumn Orchard, Northern Night, Lavender Fields), and High Contrast, which stays distinct for colorblind players. Choices are remembered and apply instantly, even mid-level. Themes live in `src/palettes.ts`.
+
 **Saving:** progress saves automatically after every move and whenever you switch away or close the game, so reopening picks up exactly where you left off: cleared arrows, hearts, undos left and even the camera angle. Finishing a level moves the save on to the next one; Restart level or running out of hearts clears it.
 
 ## Install it as an app
@@ -64,6 +66,7 @@ Import the GitHub repo at vercel.com/new; it detects Vite (build `npm run build`
 - `src/cube.ts` — surface grid of the cube, moving over edges, exit paths
 - `src/level.ts` — level generator (always solvable), blocking check, arrow colours
 - `src/arrow.ts` — arrow rendering and animation
+- `src/palettes.ts` — arrow colour themes
 - `src/board.ts` — the cube itself, per theme
 - `src/main.ts` — game rules, input, menu, HUD, theme, saving
 - `src/pwa.ts` — service worker registration and the install button
