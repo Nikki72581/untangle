@@ -35,7 +35,29 @@ The cube's grid grows with the arrow count while the cube stays the same size on
 - **Tap an arrow** (anywhere on its squares) to slide it off. If another arrow blocks its path, you lose a heart (3 per level).
 - **Undo** takes back your last move (3 per level).
 - **Hint** (light bulb) turns the cube to an arrow that can leave right now.
-- **Menu** (pause button) has restart, new game, and light / dark / auto appearance.
+- **Menu:** the game opens on a title screen (Play / Continue, Restart level, Settings, Install app, New game). The pause button (top left) or Esc opens the same menu during play.
+
+**Saving:** progress saves automatically after every move and whenever you switch away or close the game, so reopening picks up exactly where you left off: cleared arrows, hearts, undos left and even the camera angle. Finishing a level moves the save on to the next one; Restart level or running out of hearts clears it.
+
+## Install it as an app
+
+Untangle is a Progressive Web App (PWA), set up the same way as Sandfall: you can install it from the browser and it then opens from its own icon, full screen and offline.
+
+- **iPhone / iPad (Safari):** tap **Install app** in the main menu, or tap Share → **Add to Home Screen** → **Add**.
+- **Android, Chrome or Edge on a computer:** tap **Install app** in the main menu, or use the install icon in the address bar.
+
+This needs the game to be served over https, e.g. deployed to Vercel. Installing does not work from `npm run dev` (the service worker is switched off there so it never caches development files); use `npm run build && npm run preview` to try it locally.
+
+How it works:
+- `public/manifest.webmanifest` gives the app's name, icons and colors, and asks for full screen (`"display": "standalone"`).
+- `public/sw.js` is the service worker. It caches the game so it loads with no connection. The page is fetched fresh whenever you're online, so new deploys show up on the next launch. Vite puts a content hash in every built file name, so there's no version number to bump on release.
+- `src/pwa.ts` registers the service worker and shows the install button (the browser's own prompt on Android and desktop, step-by-step instructions on iPhone, which has no install prompt).
+- `vercel.json` makes browsers always check for a new `sw.js` and manifest.
+- Icons are in `public/icons/` (`icon.svg` is the source; the PNGs are rendered from it).
+
+## Deploy to Vercel
+
+Import the GitHub repo at vercel.com/new; it detects Vite (build `npm run build`, output `dist`). Or run `npx vercel --prod` from this folder.
 
 ## Code layout
 
@@ -43,4 +65,5 @@ The cube's grid grows with the arrow count while the cube stays the same size on
 - `src/level.ts` — level generator (always solvable), blocking check, arrow colours
 - `src/arrow.ts` — arrow rendering and animation
 - `src/board.ts` — the cube itself, per theme
-- `src/main.ts` — game rules, input, menu, HUD, theme
+- `src/main.ts` — game rules, input, menu, HUD, theme, saving
+- `src/pwa.ts` — service worker registration and the install button

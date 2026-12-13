@@ -6,6 +6,14 @@
     <title>Untangle</title>
     <meta name="description" content="A calm 3D puzzle. Turn the cube and slide every arrow off it." />
     <meta name="theme-color" content="#f8f1e7" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- Installable app: the manifest describes the app; the Apple tags cover iPhone -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Untangle" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -59,15 +67,18 @@
 
       <p class="hint" id="hint">DRAG TO TURN · TAP AN ARROW · IT SLIDES WHERE IT POINTS</p>
 
-      <!-- Menu: pause screen with settings -->
+      <!-- Menu: the title screen at launch, and the pause screen during play -->
       <section class="menu" id="menu" hidden>
         <div class="menu-pane" id="menuMain">
+          <img class="menu-logo" src="/icons/icon.svg" alt="" />
           <h2 class="menu-title">UNTANGLE</h2>
           <p class="menu-tag">A CALM ARROW PUZZLE</p>
           <div class="menu-buttons">
-            <button class="menu-btn primary" id="mContinue">CONTINUE<small id="mContinueSub"></small></button>
+            <button class="menu-btn primary" id="mContinue"><span id="mContinueLabel">CONTINUE</span><small id="mContinueSub"></small></button>
             <button class="menu-btn" id="mRestart">RESTART LEVEL</button>
             <button class="menu-btn" id="mSettings">SETTINGS</button>
+            <!-- Shown only when the game can be installed and isn't already -->
+            <button class="menu-btn" id="installBtn" hidden>INSTALL APP</button>
             <button class="menu-btn quiet" id="mNew">NEW GAME</button>
           </div>
         </div>
@@ -95,6 +106,21 @@
         </div>
       </section>
     </main>
+
+    <div class="overlay" id="installSheet" hidden>
+      <div class="done-card install-card" role="dialog" aria-labelledby="installTitle">
+        <p class="eyebrow">INSTALL UNTANGLE</p>
+        <h2 id="installTitle">Add to Home Screen</h2>
+        <ol class="steps">
+          <li>Tap the <b>Share</b> button
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12" /><path d="M8 7l4-4 4 4" /><path d="M6 11v9h12v-9" /></svg>
+            in Safari's toolbar.</li>
+          <li>Scroll down and choose <b>Add to Home Screen</b>.</li>
+          <li>Tap <b>Add</b>. Untangle then opens full screen from its icon and works offline.</li>
+        </ol>
+        <button data-close>GOT IT</button>
+      </div>
+    </div>
 
     <div class="overlay" id="done" hidden>
       <div class="done-card">

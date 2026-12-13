@@ -200,6 +200,12 @@ export class ArrowView {
     this.glowT = 2.2;
   }
 
+  /** Already gone (restoring a saved game): hide without animating. */
+  hide() {
+    this.state = 'gone';
+    this.group.visible = false;
+  }
+
   reset() {
     this.state = 'idle';
     this.offset = 0;

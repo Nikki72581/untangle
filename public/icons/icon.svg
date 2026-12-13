@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Untangle app icon: a paper cube with arrows, in Sandfall's palette.
+       Full-bleed square (no transparency) so iOS and Android can round it. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f8f1e7"/>
+      <stop offset="1" stop-color="#efe3d2"/>
+    </linearGradient>
+    <radialGradient id="shadow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#5a4128" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#5a4128" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <ellipse cx="256" cy="440" rx="170" ry="34" fill="url(#shadow)"/>
+
+  <!-- faces: top, left, right -->
+  <path d="M256 92 L398 174 L256 256 L114 174 Z" fill="#fffaf3"/>
+  <path d="M114 174 L256 256 L256 420 L114 338 Z" fill="#f1e7da"/>
+  <path d="M256 256 L398 174 L398 338 L256 420 Z" fill="#e6dac8"/>
+
+  <!-- 3×3 grids, drawn in each face's own (u, v) cell coordinates -->
+  <g fill="none" stroke="#dccfbc" stroke-width="0.035">
+    <g transform="matrix(47.33,-27.33,47.33,27.33,114,174)"><path d="M1 0V3M2 0V3M0 1H3M0 2H3"/></g>
+    <g transform="matrix(47.33,27.33,0,54.67,114,174)"><path d="M1 0V3M2 0V3M0 1H3M0 2H3"/></g>
+    <g transform="matrix(47.33,-27.33,0,54.67,256,256)"><path d="M1 0V3M2 0V3M0 1H3M0 2H3"/></g>
+  </g>
+
+  <g stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="0.3">
+    <!-- top face: gold, bends and points to the back corner -->
+    <g transform="matrix(47.33,-27.33,47.33,27.33,114,174)">
+      <path d="M2.5 2.5 H1.5 V0.9" stroke="#eba65d"/>
+      <path d="M1.5 0.35 L1.12 0.95 H1.88 Z" fill="#eba65d" stroke="#eba65d" stroke-width="0.08"/>
+    </g>
+    <!-- left face: rust, points up -->
+    <g transform="matrix(47.33,27.33,0,54.67,114,174)">
+      <path d="M0.5 2.5 V1.5 H2 V0.95" stroke="#d16942"/>
+      <path d="M2 0.4 L1.62 1 H2.38 Z" fill="#d16942" stroke="#d16942" stroke-width="0.08"/>
+    </g>
+    <!-- right face: teal, points right -->
+    <g transform="matrix(47.33,-27.33,0,54.67,256,256)">
+      <path d="M0.5 0.5 H1.5 V2 H2.05" stroke="#7eaea3"/>
+      <path d="M2.6 2 L2 1.62 V2.38 Z" fill="#7eaea3" stroke="#7eaea3" stroke-width="0.08"/>
+    </g>
+  </g>
+</svg>

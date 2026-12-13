@@ -6,7 +6,7 @@ export type Theme = 'light' | 'dark';
 // Matches Sandfall's paper tones (frame / line / yard dot) in each theme.
 const PALETTE = {
   light: { face: '#fffaf3', line: '#e4dacb', dot: '#e3d8c8', shadow: 'rgba(70,45,20,0.28)' },
-  dark: { face: '#4a433b', line: '#5d554b', dot: '#6b6257', shadow: 'rgba(0,0,0,0.6)' },
+  dark: { face: '#5e564c', line: '#72695e', dot: '#81776b', shadow: 'rgba(0,0,0,0.6)' },
 };
 
 function faceTexture(N: number, theme: Theme) {

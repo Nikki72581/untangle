@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ArrowView } from './arrow';
 import { Theme, buildCube } from './board';
 import { cellKey } from './cube';
+import { setupPwa } from './pwa';
 import { ArrowDef, Level, findBlocker, generateLevel, occupancy } from './level';
 
 const MAX_HEARTS = 3;
@@ -11,6 +12,8 @@ const CUBE_SIZE = 3;
 const MAX_UNDOS = 3;
 const LEVEL_KEY = 'untangle.level';
 const THEME_KEY = 'untangle.theme';
+const SAVE_KEY = 'untangle.save';
+const SAVE_VERSION = 1;
 const HINT_TEXT = 'DRAG TO TURN · TAP AN ARROW · IT SLIDES WHERE IT POINTS';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -19,6 +22,31 @@ const HEART_SVG =
 
 type Move = { kind: 'exit'; id: number; hearts: number } | { kind: 'hit'; hearts: number };
 type ThemePref = 'auto' | 'light' | 'dark';
+
+/** An in-progress level, saved after every move and when the app is closed. */
+interface Save {
+  v: number;
+  level: number;
+  count: number; // arrow count, to check the saved level still matches the generator
+  removed: number[];
+  hearts: number;
+  undosLeft: number;
+  history: Move[];
+  cam: [number, number, number];
+  at: number;
+}
+
+const store = {
+  get<T>(k: string): T | null {
+    try { const v = localStorage.getItem(k); return v === null ? null : (JSON.parse(v) as T); } catch { return null; }
+  },
+  set(k: string, v: unknown) {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode or full */ }
+  },
+  remove(k: string) {
+    try { localStorage.removeItem(k); } catch { /* private mode */ }
+  },
+};
 
 class Game {
   private canvas = $<HTMLCanvasElement>('scene');
@@ -29,7 +57,7 @@ class Game {
   private root = new THREE.Group(); // cube + arrows, gently floats
   private clock = new THREE.Clock();
   private raycaster = new THREE.Raycaster();
-  private hemi = new THREE.HemisphereLight(0xffffff, 0xe8dccb, 1.6);
+  private ambient = new THREE.AmbientLight(0xfff8ee, 1.3);
 
   level!: Level;
   private views: ArrowView[] = [];
@@ -54,13 +82,14 @@ class Game {
     this.controls.dampingFactor = 0.08;
     this.controls.rotateSpeed = 0.8;
 
-    this.scene.add(this.hemi);
-    const key = new THREE.DirectionalLight(0xfff4e6, 1.6);
-    key.position.set(4, 9, 6);
-    this.scene.add(key);
-    const fill = new THREE.DirectionalLight(0xf0e6ff, 0.5);
-    fill.position.set(-6, -2, -5);
-    this.scene.add(fill);
+    // Lights ride along with the camera, so whichever side of the cube you turn
+    // towards is lit the same way (no permanently dark underside).
+    this.scene.add(this.ambient, this.camera);
+    const key = new THREE.DirectionalLight(0xfff4e6, 1.5);
+    key.position.set(3, 5, 2); // above-right of the viewer
+    const fill = new THREE.DirectionalLight(0xf0e6ff, 0.45);
+    fill.position.set(-4, -1, 1);
+    this.camera.add(key, fill);
     this.scene.add(this.root);
 
     this.setupInput();
@@ -68,7 +97,12 @@ class Game {
     new ResizeObserver(() => this.resize()).observe($('stage'));
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
 
-    this.loadLevel(Number(localStorage.getItem(LEVEL_KEY)) || 1);
+    // Pick up exactly where the player left off, then open on the title screen.
+    this.loadLevel(Number(localStorage.getItem(LEVEL_KEY)) || 1, true);
+    this.openMenu();
+    // Save when switching away or closing, so the camera angle is kept too.
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
+    addEventListener('pagehide', () => this.save());
     this.renderer.setAnimationLoop(() => this.tick());
   }
 
@@ -88,16 +122,16 @@ class Game {
     $('themeBtn').classList.toggle('is-dark', dark);
     document.querySelectorAll('#segTheme button').forEach((b) =>
       b.classList.toggle('on', (b as HTMLElement).dataset.v === this.themePref));
-    this.hemi.intensity = dark ? 1.5 : 1.6;
-    this.hemi.groundColor.set(dark ? 0x1b1916 : 0xe8dccb);
+    this.ambient.intensity = dark ? 1.25 : 1.3;
     this.cube?.setTheme(t);
   }
 
   // ---------- level ----------
 
-  private loadLevel(n: number) {
+  private loadLevel(n: number, restore = false) {
     this.level = generateLevel(n);
     localStorage.setItem(LEVEL_KEY, String(n));
+    if (!restore) store.remove(SAVE_KEY);
 
     this.root.clear();
     if (this.cube) this.scene.remove(this.cube.shadow);
@@ -128,11 +162,48 @@ class Game {
     this.controls.maxDistance = CUBE_SIZE * 5;
     this.camAnim = null;
 
+    if (restore) this.restore();
+
     $('done').hidden = true;
     this.setHint(HINT_TEXT);
     this.applyTheme();
     this.resize();
     this.updateHUD();
+  }
+
+  // ---------- saving ----------
+
+  private save() {
+    if (this.over) return;
+    if (this.history.length === 0) return store.remove(SAVE_KEY); // nothing worth keeping
+    const c = this.camera.position;
+    store.set(SAVE_KEY, {
+      v: SAVE_VERSION, level: this.level.number, count: this.level.arrows.length,
+      removed: [...this.removed], hearts: this.hearts, undosLeft: this.undosLeft,
+      history: this.history, cam: [c.x, c.y, c.z], at: Date.now(),
+    } satisfies Save);
+  }
+
+  private loadSave(): Save | null {
+    const s = store.get<Save>(SAVE_KEY);
+    const ok = s && s.v === SAVE_VERSION && s.level === this.level.number && s.count === this.level.arrows.length;
+    return ok ? s : null;
+  }
+
+  /** Put back a saved level: cleared arrows, hearts, undos and camera angle. */
+  private restore() {
+    const s = this.loadSave();
+    if (!s) return;
+    for (const id of s.removed) {
+      if (!this.views[id]) continue;
+      this.removed.add(id);
+      this.views[id].hide();
+    }
+    this.hearts = s.hearts;
+    this.undosLeft = s.undosLeft;
+    this.history = s.history;
+    const cam = new THREE.Vector3(...s.cam);
+    if (cam.lengthSq() > 0) this.camera.position.copy(cam);
   }
 
   private fitDistance() {
@@ -168,6 +239,9 @@ class Game {
       view.exit();
       if (this.removed.size === this.level.arrows.length) {
         this.over = true;
+        // Move on now, so closing the app on the "complete" card still lands on the next level.
+        store.remove(SAVE_KEY);
+        localStorage.setItem(LEVEL_KEY, String(this.level.number + 1));
         setTimeout(() => this.showDone(`${this.level.difficulty.toUpperCase()} · COMPLETE`, `Level ${this.level.number}`,
           `All ${this.level.arrows.length} arrows found their way out.`, 'NEXT LEVEL',
           () => this.loadLevel(this.level.number + 1)), 1000);
@@ -182,11 +256,14 @@ class Game {
       this.setHint(this.hearts > 0 ? 'BLOCKED · ANOTHER ARROW IS IN THE WAY' : 'OUT OF HEARTS', true);
       if (this.hearts <= 0) {
         this.over = true;
+        store.remove(SAVE_KEY);
         setTimeout(() => this.showDone('OUT OF HEARTS', 'A little tangled', 'Take another look and try again.', 'TRY AGAIN',
           () => this.loadLevel(this.level.number)), 800);
       }
+      this.save();
       return;
     }
+    this.save();
     this.updateHUD();
   }
 
@@ -202,6 +279,7 @@ class Game {
     this.undosLeft--;
     this.setHint(HINT_TEXT);
     this.updateHUD();
+    this.save();
   }
 
   /** Pulse an arrow that can leave right now, and turn the cube towards it. */
@@ -272,23 +350,37 @@ class Game {
 
   // ---------- UI ----------
 
-  private setupUI() {
-    const menu = $('menu');
-    const panes = ['menuMain', 'menuSettings', 'menuConfirm'];
-    const show = (id: string) => panes.forEach((p) => ($(p).hidden = p !== id));
-    const close = () => (menu.hidden = true);
+  private showPane(id: string) {
+    for (const p of ['menuMain', 'menuSettings', 'menuConfirm']) $(p).hidden = p !== id;
+  }
 
-    $('menuBtn').addEventListener('click', () => {
-      $('mContinueSub').textContent = this.levelLabel();
-      show('menuMain');
-      menu.hidden = false;
-    });
+  /** The title screen at launch and the pause screen during play (like Sandfall's). */
+  private openMenu() {
+    const started = this.history.length > 0;
+    const pct = Math.round((this.removed.size / this.level.arrows.length) * 100);
+    $('mContinueLabel').textContent = started ? 'CONTINUE' : 'PLAY';
+    $('mContinueSub').textContent = started ? `${this.levelLabel()} · ${pct}%` : this.levelLabel();
+    $('mRestart').hidden = !started;
+    this.showPane('menuMain');
+    $('menu').hidden = false;
+  }
+
+  private setupUI() {
+    const close = () => ($('menu').hidden = true);
+
+    $('menuBtn').addEventListener('click', () => this.openMenu());
     $('mContinue').addEventListener('click', close);
     $('mRestart').addEventListener('click', () => { close(); this.loadLevel(this.level.number); });
-    $('mSettings').addEventListener('click', () => show('menuSettings'));
-    $('mNew').addEventListener('click', () => show('menuConfirm'));
+    $('mSettings').addEventListener('click', () => this.showPane('menuSettings'));
+    $('mNew').addEventListener('click', () => this.showPane('menuConfirm'));
     $('confirmYes').addEventListener('click', () => { close(); this.loadLevel(1); });
-    menu.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => show('menuMain')));
+    $('menu').querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => this.showPane('menuMain')));
+    // Esc opens and closes the menu.
+    addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !$('done').hidden || !$('installSheet').hidden) return;
+      if ($('menu').hidden) this.openMenu();
+      else close();
+    });
 
     document.querySelectorAll<HTMLElement>('#segTheme button').forEach((b) =>
       b.addEventListener('click', () => this.setThemePref(b.dataset.v as ThemePref)));
@@ -362,10 +454,16 @@ class Game {
     }
 
     this.controls.update();
+    // The floor shadow only makes sense when looking down at the cube.
+    if (this.cube) {
+      const up = this.camera.position.clone().normalize().y;
+      (this.cube.shadow.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.smoothstep(up, 0.05, 0.45);
+    }
     this.renderer.render(this.scene, this.camera);
   }
 }
 
 const game = new Game();
+setupPwa();
 // Handy for poking at the game from the browser console during development.
 if (import.meta.env.DEV) Object.assign(window, { game });
