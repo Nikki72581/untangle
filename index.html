@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Untangle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+
+    <div class="hud top">
+      <div class="pill level"><span class="sprig">🌿</span>Level <span id="level-num">1</span></div>
+      <div class="pill hearts" id="hearts"></div>
+      <div class="buttons">
+        <button id="undo" class="round" aria-label="Undo">
+          <svg viewBox="0 0 24 24"><path d="M9 7H4V2M4.5 7A8 8 0 1 1 4 13" /></svg>
+          <span class="badge" id="undo-count">3</span>
+        </button>
+        <button id="settings" class="round" aria-label="Settings">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" /></svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="tip" class="tip">Drag to turn the hedge · Tap a worm to send it off · Its path ahead must be clear</div>
+    <div id="toast" class="toast"></div>
+
+    <div class="hud bottom">
+      <div id="remaining" class="remaining"></div>
+      <button id="untangle" class="pill big"><span class="sprig">🌿</span>Untangle<span class="sprig flip">🌿</span></button>
+    </div>
+
+    <div id="overlay" class="overlay hidden">
+      <div class="card">
+        <h2 id="overlay-title"></h2>
+        <p id="overlay-text"></p>
+        <button id="overlay-btn" class="pill big"></button>
+      </div>
+    </div>
+
+    <div id="settings-panel" class="overlay hidden">
+      <div class="card">
+        <h2>Settings</h2>
+        <button id="restart" class="pill">Restart level</button>
+        <button id="reset-progress" class="pill">Back to level 1</button>
+        <button id="close-settings" class="pill">Close</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
