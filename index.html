@@ -94,9 +94,11 @@
             <button class="menu-btn" id="mStats">MY PROGRESS</button>
             <button class="menu-btn" id="mHelp">HOW TO PLAY</button>
             <button class="menu-btn" id="mSettings">SETTINGS</button>
-            <button class="menu-btn" id="mGames">MORE GAMES</button>
-            <!-- Shown only when the game can be installed and isn't already -->
-            <button class="menu-btn" id="installBtn" hidden>INSTALL APP</button>
+            <div class="menu-row">
+              <button class="menu-btn small" id="mGames">MORE GAMES</button>
+              <!-- Shown only when the game can be installed and isn't already -->
+              <button class="menu-btn small" id="installBtn" hidden>INSTALL APP</button>
+            </div>
             <button class="menu-btn quiet" id="mNew">NEW GAME</button>
           </div>
         </div>
@@ -134,49 +136,60 @@
           <div class="menu-buttons"><button class="menu-btn primary" id="guideStart">GUIDE ME</button><button class="menu-btn" data-back>BACK</button></div>
         </div>
 
-        <div class="menu-pane" id="menuSettings" hidden>
-          <p class="menu-eyebrow">SETTINGS</p>
+        <div class="menu-pane settings-pane" id="menuSettings" hidden>
+          <div class="pane-bar">
+            <button type="button" class="icon-btn pane-back" data-back aria-label="Back to the menu" title="Back">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+            </button>
+            <h2 class="menu-eyebrow pane-title" id="settingsTitle" tabindex="-1">SETTINGS</h2>
+            <span class="pane-bar-spacer" aria-hidden="true"></span>
+          </div>
+
+          <h3 class="setting-group">Look</h3>
           <div class="setting">
-            <span class="setting-label">Appearance</span>
-            <div class="seg" id="segTheme" role="group" aria-label="Appearance">
-              <button data-v="auto">AUTO</button><button data-v="light">LIGHT</button><button data-v="dark">DARK</button>
+            <span class="setting-label" id="lblTheme">Appearance</span>
+            <div class="seg" id="segTheme" role="group" aria-labelledby="lblTheme">
+              <button type="button" data-v="auto" aria-pressed="false">AUTO</button><button type="button" data-v="light" aria-pressed="false">LIGHT</button><button type="button" data-v="dark" aria-pressed="false">DARK</button>
             </div>
           </div>
+          <p class="setting-note">Auto follows your device's light or dark setting.</p>
           <div class="setting">
-            <span class="setting-label">Grid on cube</span>
-            <div class="seg" id="segGrid" role="group" aria-label="Grid on cube">
-              <button data-v="on">ON</button><button data-v="off">OFF</button>
+            <span class="setting-label" id="lblGrid">Grid on cube</span>
+            <div class="seg" id="segGrid" role="group" aria-labelledby="lblGrid">
+              <button type="button" data-v="on" aria-pressed="false">ON</button><button type="button" data-v="off" aria-pressed="false">OFF</button>
             </div>
           </div>
+          <div class="setting stacked">
+            <span class="setting-label" id="lblPieces">Puzzle pieces</span>
+            <div class="piece-list" id="pieceList" role="group" aria-labelledby="lblPieces"></div>
+            <p class="setting-note">Every style uses the same puzzles. The creatures pair well with the Garden hedge.</p>
+          </div>
+          <div class="setting stacked">
+            <span class="setting-label" id="lblMaterial">Cube material</span>
+            <div class="palettes material-list" id="materialList" role="group" aria-labelledby="lblMaterial"></div>
+          </div>
+          <div class="setting stacked">
+            <span class="setting-label" id="lblColors">Arrow colors</span>
+            <div class="palettes" id="paletteList" role="radiogroup" aria-labelledby="lblColors"></div>
+            <p class="setting-note">High Contrast stays distinct for colorblind players.</p>
+          </div>
+
+          <h3 class="setting-group">Feedback</h3>
           <div class="setting">
-            <span class="setting-label">Sound effects</span>
-            <div class="seg" id="segSound" role="group" aria-label="Sound effects"><button data-v="on" aria-pressed="false">ON</button><button data-v="off" aria-pressed="true">OFF</button></div>
+            <span class="setting-label" id="lblSound">Sound effects</span>
+            <div class="seg" id="segSound" role="group" aria-labelledby="lblSound"><button type="button" data-v="on" aria-pressed="false">ON</button><button type="button" data-v="off" aria-pressed="true">OFF</button></div>
           </div>
           <div class="setting">
-            <span class="setting-label">Haptic feedback</span>
-            <div class="seg" id="segHaptics" role="group" aria-label="Haptic feedback"><button data-v="on" aria-pressed="false">ON</button><button data-v="off" aria-pressed="true">OFF</button></div>
+            <span class="setting-label" id="lblHaptics">Haptic feedback</span>
+            <div class="seg" id="segHaptics" role="group" aria-labelledby="lblHaptics"><button type="button" data-v="on" aria-pressed="false">ON</button><button type="button" data-v="off" aria-pressed="true">OFF</button></div>
           </div>
           <p class="setting-note" id="hapticsNote"></p>
           <div class="setting">
-            <span class="setting-label">Ambient effects</span>
-            <div class="seg" id="segEffects" role="group" aria-label="Ambient effects"><button data-v="on" aria-pressed="true">ON</button><button data-v="off" aria-pressed="false">OFF</button></div>
+            <span class="setting-label" id="lblEffects">Ambient effects</span>
+            <div class="seg" id="segEffects" role="group" aria-labelledby="lblEffects"><button type="button" data-v="on" aria-pressed="true">ON</button><button type="button" data-v="off" aria-pressed="false">OFF</button></div>
           </div>
-          <p class="setting-note">Gentle drifting particles, leaf movement and release effects. Reduce Motion also disables them.</p>
-          <div class="setting stacked">
-            <span class="setting-label">Puzzle pieces</span>
-            <div class="piece-list" id="pieceList" role="group" aria-label="Puzzle piece style"></div>
-            <p class="setting-note">Try little creatures with the Garden hedge. Every style uses the same puzzles.</p>
-          </div>
-          <div class="setting stacked">
-            <span class="setting-label">Cube material</span>
-            <div class="palettes material-list" id="materialList" role="group" aria-label="Cube material"></div>
-          </div>
-          <div class="setting stacked">
-            <span class="setting-label">Arrow colors</span>
-            <div class="palettes" id="paletteList" role="radiogroup" aria-label="Arrow colors"></div>
-          </div>
-          <p class="setting-note">Appearance Auto follows your device. High Contrast colors stay distinct for colorblind players.</p>
-          <button class="menu-btn back" data-back>BACK</button>
+          <p class="setting-note">Drifting particles, leaf movement and release effects. Reduce Motion on your device also turns them off.</p>
+          <button class="menu-btn back" data-back>DONE</button>
         </div>
 
         <!-- Links to the sibling games. Keep this list the same in Pour, Sandfall and Untangle. -->
