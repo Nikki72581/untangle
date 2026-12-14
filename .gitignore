@@ -1,2 +1,9 @@
 node_modules
 dist
+
+# Parallax (parallax-threejs) local debug output
+.parallax/chrome-profile
+.parallax/checkpoints
+.parallax/diffs
+.parallax/reports
+.parallax/sweeps
