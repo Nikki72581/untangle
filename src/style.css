@@ -271,3 +271,24 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   .menu, .menu-pane, .overlay, .done-card, .heart.shake { animation: none; }
   .bar-fill, .icon-btn, .heart, .hint, .menu-btn, .palette, .game-link { transition: none; }
 }
+
+/* Optional play modes, gentle onboarding and a recoverable camera view. */
+.mode-picker { margin-top: 18px; flex-shrink: 0; }
+.mode-picker button { padding: 9px 19px; }
+.mode-description { font-size: 14px; color: var(--muted); margin-top: 7px; }
+.mode-description + .menu-buttons { margin-top: 15px; }
+.menu-pane > .menu-buttons { flex-shrink: 0; }
+.zen-mark { font-family: Georgia, serif; color: var(--muted); font-size: 21px; line-height: 14px; }
+.guide { display: flex; align-items: flex-start; gap: 10px; margin: 12px 2px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--frame); }
+.guide[hidden] { display: none; }
+.guide h2 { font-size: 17px; font-weight: 700; line-height: 1.2; }
+.guide p { margin-top: 4px; font-size: 15px; line-height: 1.25; }
+.guide-skip { flex: none; font: inherit; font-weight: 700; font-size: 11px; letter-spacing: .1em; color: var(--ink); background: transparent; border: 1px solid var(--btn-line); border-radius: 999px; padding: 8px 10px; cursor: pointer; }
+.reset-view { position: absolute; right: 2px; bottom: 2px; width: 44px; height: 44px; background: var(--frame); border: 1px solid var(--line); }
+.help-steps { margin-bottom: 0; }
+@media (max-height: 620px) {
+  .guide { margin-top: 6px; padding: 7px 9px; }
+  .guide p { font-size: 13px; }
+  .guide h2 { font-size: 15px; }
+  .menu-logo { width: 52px; height: 52px; margin-bottom: 9px; }
+}

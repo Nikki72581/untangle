@@ -17,6 +17,10 @@ const SAVE_KEY = 'untangle.save';
 const PALETTE_KEY = 'untangle.palette';
 const GRID_KEY = 'untangle.grid';
 const SAVE_VERSION = 1;
+const MODE_KEY = 'untangle.mode';
+const GUIDE_KEY = 'untangle.guideSeen';
+const ZEN_LEVEL_KEY = 'untangle.zen.level';
+const ZEN_SAVE_KEY = 'untangle.zen.save';
 const HINT_TEXT = 'DRAG TO TURN · TAP AN ARROW · IT SLIDES WHERE IT POINTS';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -25,6 +29,7 @@ const HEART_SVG =
 
 type Move = { kind: 'exit'; id: number; hearts: number } | { kind: 'hit'; hearts: number };
 type ThemePref = 'auto' | 'light' | 'dark';
+type PlayMode = 'challenge' | 'zen';
 
 /** An in-progress level, saved after every move and when the app is closed. */
 interface Save {
@@ -76,6 +81,9 @@ class Game {
   private undosLeft = MAX_UNDOS;
   private history: Move[] = [];
   private over = false;
+  private mode: PlayMode = store.read(MODE_KEY) === 'zen' ? 'zen' : 'challenge';
+  private guideStep = 0;
+  private guideSeen = store.read(GUIDE_KEY) === 'yes';
   private themePref: ThemePref = (() => {
     const value = store.read(THEME_KEY);
     return value === 'light' || value === 'dark' ? value : 'auto';
@@ -115,8 +123,7 @@ class Game {
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
 
     // Pick up exactly where the player left off, then open on the title screen.
-    const savedLevel = Number(store.read(LEVEL_KEY));
-    this.loadLevel(Number.isSafeInteger(savedLevel) && savedLevel > 0 ? savedLevel : 1, true);
+    this.loadModeProgress();
     this.openMenu();
     // Save when switching away or closing, so the camera angle is kept too.
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
@@ -144,16 +151,35 @@ class Game {
     this.cube?.setLook(t, this.showGrid);
   }
 
-  // ---------- level ----------
+  // ---------- level and mode ----------
+
+  // Keep the original keys for Challenge so existing saves continue to work.
+  private levelKey() { return this.mode === 'zen' ? ZEN_LEVEL_KEY : LEVEL_KEY; }
+  private saveKey() { return this.mode === 'zen' ? ZEN_SAVE_KEY : SAVE_KEY; }
+
+  private loadModeProgress() {
+    const savedLevel = Number(store.read(this.levelKey()));
+    this.loadLevel(Number.isSafeInteger(savedLevel) && savedLevel > 0 ? savedLevel : 1, true);
+  }
+
+  private switchMode(mode: PlayMode) {
+    if (this.over || this.mode === mode) return;
+    this.save();
+    this.mode = mode;
+    store.write(MODE_KEY, mode);
+    this.loadModeProgress();
+    this.openMenu();
+  }
 
   private loadLevel(n: number, restore = false) {
+    this.hideGuide();
     clearTimeout(this.doneTimer);
     clearTimeout(this.hintCooldown);
     $('hintBtn').classList.remove('cooling');
     $<HTMLButtonElement>('hintBtn').disabled = false;
     this.level = generateLevel(n);
-    store.write(LEVEL_KEY, String(n));
-    if (!restore) store.remove(SAVE_KEY);
+    store.write(this.levelKey(), String(n));
+    if (!restore) store.remove(this.saveKey());
 
     for (const view of this.views) view.dispose();
     this.root.clear();
@@ -185,12 +211,9 @@ class Game {
       this.root.add(v.group);
     }
 
-    this.camera.position.set(1, 0.85, 1.25).normalize().multiplyScalar(this.fitDistance());
-    this.controls.target.set(0, 0, 0);
-    // Allow zooming in close on dense cubes.
+    // Allow zooming in close on dense cubes; fit the full cube on narrow screens.
     this.controls.minDistance = CUBE_SIZE * (N > 6 ? 1.2 : 1.4);
-    this.controls.maxDistance = CUBE_SIZE * 5;
-    this.camAnim = null;
+    this.resetCamera();
 
     if (restore) this.restore();
 
@@ -206,7 +229,7 @@ class Game {
   private save() {
     if (this.over) return;
     const c = this.camera.position;
-    store.set(SAVE_KEY, {
+    store.set(this.saveKey(), {
       v: SAVE_VERSION, level: this.level.number, count: this.level.arrows.length,
       removed: [...this.removed], hearts: this.hearts, undosLeft: this.undosLeft,
       history: this.history, cam: [c.x, c.y, c.z], at: Date.now(),
@@ -214,7 +237,7 @@ class Game {
   }
 
   private loadSave(): Save | null {
-    const s = store.get<Save>(SAVE_KEY);
+    const s = store.get<Save>(this.saveKey());
     if (!s || s.v !== SAVE_VERSION || s.level !== this.level.number || s.count !== this.level.arrows.length) return null;
     const validId = (id: number) => Number.isInteger(id) && id >= 0 && id < this.level.arrows.length;
     const validHearts = (h: number) => Number.isInteger(h) && h > 0 && h <= MAX_HEARTS;
@@ -245,8 +268,25 @@ class Game {
   private fitDistance() {
     const { clientWidth: w, clientHeight: h } = $('stage');
     const aspect = w && h ? w / h : 0.75;
-    // Keep the cube's diagonal inside the narrower side of the stage.
-    return (CUBE_SIZE * 2.9 + 1.5) / Math.min(1, aspect * 1.25);
+    // Fit the cube's bounding sphere into the narrower camera field of view.
+    const vertical = THREE.MathUtils.degToRad(this.camera.fov / 2);
+    const halfAngle = Math.min(vertical, Math.atan(Math.tan(vertical) * aspect));
+    const radius = CUBE_SIZE * Math.sqrt(3) / 2 + 0.22;
+    return radius / Math.sin(halfAngle);
+  }
+
+  private resetCamera() {
+    this.camAnim = null;
+    const distance = this.fitDistance();
+    // Flush pending orbit inertia before setting the new view.
+    const damping = this.controls.enableDamping;
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.controls.target.set(0, 0, 0);
+    this.controls.maxDistance = Math.max(CUBE_SIZE * 5, distance * 1.4);
+    this.camera.position.set(1, 0.85, 1.25).normalize().multiplyScalar(distance);
+    this.controls.update();
+    this.controls.enableDamping = damping;
   }
 
   private resize() {
@@ -255,6 +295,7 @@ class Game {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.controls.maxDistance = Math.max(CUBE_SIZE * 5, this.fitDistance() * 1.4);
   }
 
   // ---------- gameplay ----------
@@ -273,26 +314,32 @@ class Game {
       this.history.push({ kind: 'exit', id, hearts: this.hearts });
       this.removed.add(id);
       view.exit();
+      this.advanceGuide();
       if (this.removed.size === this.level.arrows.length) {
         this.over = true;
         // Move on now, so closing the app on the "complete" card still lands on the next level.
-        store.remove(SAVE_KEY);
-        store.write(LEVEL_KEY, String(this.level.number + 1));
-        this.doneTimer = window.setTimeout(() => this.showDone(`${this.level.difficulty.toUpperCase()} · COMPLETE`, `Level ${this.level.number}`,
+        store.remove(this.saveKey());
+        store.write(this.levelKey(), String(this.level.number + 1));
+        if (this.guideStep) this.finishGuide();
+        this.doneTimer = window.setTimeout(() => this.showDone(this.mode === 'zen' ? 'ZEN · COMPLETE' : `${this.level.difficulty.toUpperCase()} · COMPLETE`, `Level ${this.level.number}`,
           `All ${this.level.arrows.length} arrows found their way out.`, 'NEXT LEVEL',
           () => this.loadLevel(this.level.number + 1)), 1000);
       }
     } else {
-      this.history.push({ kind: 'hit', hearts: this.hearts });
       view.bump(blocker.index + 0.3);
       this.views[blocker.id].flash();
+      if (this.mode === 'zen') {
+        this.setHint('BLOCKED · TAKE YOUR TIME AND TRY ANOTHER', true);
+        return;
+      }
+      this.history.push({ kind: 'hit', hearts: this.hearts });
       this.hearts--;
       this.updateHUD();
       document.querySelectorAll('.heart')[this.hearts]?.classList.add('shake');
       this.setHint(this.hearts > 0 ? 'BLOCKED · ANOTHER ARROW IS IN THE WAY' : 'OUT OF HEARTS', true);
       if (this.hearts <= 0) {
         this.over = true;
-        store.remove(SAVE_KEY);
+        store.remove(this.saveKey());
         this.doneTimer = window.setTimeout(() => this.showDone('OUT OF HEARTS', 'A little tangled', 'Take another look and try again.', 'TRY AGAIN',
           () => this.loadLevel(this.level.number)), 800);
       }
@@ -304,7 +351,7 @@ class Game {
   }
 
   private undo() {
-    if (!this.canPlay() || this.undosLeft <= 0) return;
+    if (!this.canPlay() || (this.mode === 'challenge' && this.undosLeft <= 0)) return;
     const move = this.history.pop();
     if (!move) return;
     if (move.kind === 'exit') {
@@ -312,7 +359,7 @@ class Game {
       this.views[move.id].reset();
     }
     this.hearts = move.hearts;
-    this.undosLeft--;
+    if (this.mode === 'challenge') this.undosLeft--;
     this.setHint(HINT_TEXT);
     this.updateHUD();
     this.save();
@@ -321,11 +368,21 @@ class Game {
   /** Pulse an arrow that can leave right now, and turn the cube towards it. */
   private hint() {
     const btn = $<HTMLButtonElement>('hintBtn');
-    if (!this.canPlay() || btn.disabled) return;
+    if (!this.canPlay() || btn.disabled || !this.pointToFreeArrow()) return;
+    // Short cooldown, like Sandfall's hint button.
+    btn.disabled = true;
+    btn.classList.add('cooling');
+    this.hintCooldown = window.setTimeout(() => {
+      btn.classList.remove('cooling');
+      btn.disabled = this.over;
+    }, 2500);
+  }
+
+  private pointToFreeArrow() {
     const rest = this.remaining();
     const occ = occupancy(rest);
     const free = rest.filter((a) => this.views[a.id].state === 'idle' && !findBlocker(a, occ, this.level.N));
-    if (!free.length) return;
+    if (!free.length) return false;
     const v = this.views[free[Math.floor(Math.random() * free.length)].id];
     v.glow();
     const n = v.headNormal();
@@ -334,13 +391,39 @@ class Game {
     const to = n.add(tilt).normalize().multiplyScalar(this.camera.position.length());
     this.camAnim = { from: this.camera.position.clone(), to, t: 0 };
 
-    // Short cooldown, like Sandfall's hint button.
-    btn.disabled = true;
-    btn.classList.add('cooling');
-    this.hintCooldown = window.setTimeout(() => {
-      btn.classList.remove('cooling');
-      btn.disabled = this.over;
-    }, 2500);
+    return true;
+  }
+
+  // ---------- guided play ----------
+
+  private startGuide() {
+    if (!this.canPlay()) return;
+    this.guideStep = 1;
+    $('guide').hidden = false;
+    $('guideTitle').textContent = '1 · Find a clear path';
+    $('guideText').textContent = 'Tap a highlighted arrow. It can slide off the cube if nothing is in front of its tip. Drag to look around.';
+    this.pointToFreeArrow();
+  }
+
+  private advanceGuide() {
+    if (this.guideStep === 1) {
+      this.guideStep = 2;
+      $('guideTitle').textContent = '2 · Make room';
+      $('guideText').textContent = this.mode === 'zen'
+        ? 'Find another arrow with a clear path. Blocked arrows stay put without a penalty. Use the light bulb for help.'
+        : 'Find another arrow with a clear path. A blocked arrow costs a heart. Use the light bulb for help, or undo a move.';
+    } else if (this.guideStep === 2) this.finishGuide();
+  }
+
+  private hideGuide() {
+    this.guideStep = 0;
+    $('guide').hidden = true;
+  }
+
+  private finishGuide() {
+    this.hideGuide();
+    this.guideSeen = true;
+    store.write(GUIDE_KEY, 'yes');
   }
 
   // ---------- input ----------
@@ -409,7 +492,7 @@ class Game {
   // ---------- UI ----------
 
   private showPane(id: string) {
-    for (const p of ['menuMain', 'menuSettings', 'menuGames', 'menuConfirm']) $(p).hidden = p !== id;
+    for (const p of ['menuMain', 'menuSettings', 'menuGames', 'menuConfirm', 'menuHelp']) $(p).hidden = p !== id;
   }
 
   /** The title screen at launch and the pause screen during play (like Sandfall's). */
@@ -420,6 +503,14 @@ class Game {
     $('mContinueLabel').textContent = started ? 'CONTINUE' : 'PLAY';
     $('mContinueSub').textContent = started ? `${this.levelLabel()} · ${pct}%` : this.levelLabel();
     $('mRestart').hidden = !started;
+    $('confirmTitle').textContent = `Start ${this.mode === 'zen' ? 'Zen' : 'Challenge'} over from level 1?`;
+    $('confirmText').textContent = `Only your ${this.mode === 'zen' ? 'Zen' : 'Challenge'} progress will be reset.`;
+    document.querySelectorAll<HTMLButtonElement>('#modePicker button').forEach((b) => {
+      const active = b.dataset.mode === this.mode;
+      b.classList.toggle('on', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+    $('modeDescription').textContent = this.mode === 'zen' ? 'No lives to lose. No limits on undo.' : 'Three hearts and three undos per level.';
     this.showPane('menuMain');
     $('menu').hidden = false;
   }
@@ -428,7 +519,21 @@ class Game {
     const close = () => ($('menu').hidden = true);
 
     $('menuBtn').addEventListener('click', () => this.openMenu());
-    $('mContinue').addEventListener('click', close);
+    $('mContinue').addEventListener('click', () => {
+      close();
+      if (!this.guideSeen && !this.guideStep && this.level.number === 1 && this.history.length === 0) this.startGuide();
+    });
+    document.querySelectorAll<HTMLButtonElement>('#modePicker button').forEach((b) =>
+      b.addEventListener('click', () => this.switchMode(b.dataset.mode === 'zen' ? 'zen' : 'challenge')));
+    $('mHelp').addEventListener('click', () => this.showPane('menuHelp'));
+    $('guideStart').addEventListener('click', () => { close(); this.startGuide(); });
+    $('guideSkip').addEventListener('click', () => this.finishGuide());
+    $('resetView').addEventListener('click', () => {
+      if (!this.canPlay()) return;
+      this.resetCamera();
+      this.save();
+      this.setHint('VIEW RESET · DRAG TO TURN', true);
+    });
     $('mRestart').addEventListener('click', () => { close(); this.loadLevel(this.level.number); });
     $('mSettings').addEventListener('click', () => this.showPane('menuSettings'));
     $('mGames').addEventListener('click', () => this.showPane('menuGames'));
@@ -504,17 +609,19 @@ class Game {
     $('barFill').style.width = `${pct}%`;
     $('pct').textContent = `${pct}%`;
     $('barFill').parentElement?.setAttribute('aria-valuenow', String(pct));
-    $('hearts').setAttribute('aria-label', `${this.hearts} of ${MAX_HEARTS} hearts left`);
+    const zen = this.mode === 'zen';
+    $('hearts').setAttribute('aria-label', zen ? 'Zen mode: unlimited mistakes' : `${this.hearts} of ${MAX_HEARTS} hearts left`);
     if (this.over) $<HTMLButtonElement>('hintBtn').disabled = true;
-    $('hearts').innerHTML = Array.from({ length: MAX_HEARTS }, () => HEART_SVG).join('');
+    $('hearts').innerHTML = zen ? '<span class="zen-mark" aria-hidden="true">∞</span>' : Array.from({ length: MAX_HEARTS }, () => HEART_SVG).join('');
     document.querySelectorAll('.heart').forEach((h, i) => h.classList.toggle('lost', i >= this.hearts));
-    $('undoCount').textContent = String(this.undosLeft);
-    $<HTMLButtonElement>('undoBtn').disabled = this.undosLeft <= 0 || this.history.length === 0 || this.over;
+    $('undoCount').textContent = zen ? '∞' : String(this.undosLeft);
+    $('undoBtn').setAttribute('aria-label', zen ? 'Undo last cleared arrow (unlimited)' : `Undo the last move (${this.undosLeft} left)`);
+    $<HTMLButtonElement>('undoBtn').disabled = (!zen && this.undosLeft <= 0) || this.history.length === 0 || this.over;
   }
 
   /** e.g. "LEVEL 7 · HARD" */
   private levelLabel() {
-    return `LEVEL ${this.level.number} · ${this.level.difficulty.toUpperCase()}`;
+    return `${this.mode === 'zen' ? 'ZEN · ' : ''}LEVEL ${this.level.number} · ${this.level.difficulty.toUpperCase()}`;
   }
 
   private hintTimer = 0;
@@ -554,9 +661,13 @@ class Game {
     if (this.camAnim) {
       this.camAnim.t = Math.min(1, this.camAnim.t + dt / 0.7);
       const k = 1 - Math.pow(1 - this.camAnim.t, 3);
-      const len = this.camAnim.from.length();
-      this.camera.position.copy(this.camAnim.from).normalize()
-        .lerp(this.camAnim.to.clone().normalize(), k).normalize().multiplyScalar(len);
+      // Rotate on a sphere instead of interpolating through the cube's center.
+      // This also handles a hint on the exactly opposite face.
+      const from = this.camAnim.from.clone().normalize();
+      const to = this.camAnim.to.clone().normalize();
+      const turn = new THREE.Quaternion().setFromUnitVectors(from, to);
+      const rotation = new THREE.Quaternion().slerp(turn, k);
+      this.camera.position.copy(this.camAnim.from).applyQuaternion(rotation);
       if (this.camAnim.t >= 1) this.camAnim = null;
     }
 
