@@ -71,6 +71,7 @@ export class ArrowView {
   private count: number;
   private rings = RING;
   private spacing = SPACING;
+  private skinColorsReady = false;
 
   constructor(readonly def: ArrowDef, N: number, color: string, style: PieceStyle = 'classic') {
     this.buildPath(N);
@@ -168,7 +169,7 @@ export class ArrowView {
     const nv = new THREE.Vector3();
     const creature = this.style !== 'classic';
     const flat = creature ? creatureThickness(this.style) : FLAT;
-    const colors = this.body.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+    const colors = this.skinColorsReady ? undefined : this.body.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
     for (let i = 0; i < this.count; i++) {
       const s = creature ? this.bodyLen * i / (this.count - 1) : Math.min(i * this.spacing, this.bodyLen);
       const distance = this.offset + s;
@@ -209,7 +210,7 @@ export class ArrowView {
     }
     pos.needsUpdate = true;
     nor.needsUpdate = true;
-    if (colors) colors.needsUpdate = true;
+    if (colors) { colors.needsUpdate = true; this.skinColorsReady = true; }
     // Geometry normals account for the caterpillar's sculpted folds.
     if (creature) this.body.geometry.computeVertexNormals();
     this.body.geometry.computeBoundingSphere();
@@ -234,6 +235,7 @@ export class ArrowView {
     this.count = Math.ceil(this.bodyLen / this.spacing) + 1;
     this.body.geometry.dispose();
     this.body.geometry = this.shaftGeometry();
+    this.skinColorsReady = false;
     this.mat.vertexColors = creature;
     this.mat.needsUpdate = true;
     if (style === 'classic') {

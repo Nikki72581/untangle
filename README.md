@@ -120,7 +120,7 @@ Settings → Cube material offers Classic paper (the default), Garden hedge, War
 
 ## Creature skins
 
-Settings → Puzzle pieces offers Classic arrows (default), Caterpillars (scalloped bodies, rounded heads), and Little snakes (tapered tails, shaped heads). The selected skin is independent of cube material and palette, persists locally, and can change mid-level without altering a single puzzle cell. Both creature styles use the original centerline animation and have forward-facing eyes, quiet staggered blinking, a worried reaction when blocked, and a happy expression when escaping. Reduce Motion disables decorative blinking. Shared low-poly geometries and eight lazy shared face textures avoid extra per-feature meshes; each active creature adds one face draw call. Per-piece materials are released between levels.
+Settings → Puzzle pieces offers Classic arrows (default), Caterpillars (scalloped bodies, rounded heads), and Little snakes (tapered tails, shaped heads). The selected skin is independent of cube material and palette, persists locally, and can change mid-level without altering a single puzzle cell. Both creature styles use the original centerline animation and have forward-facing eyes, quiet staggered blinking, a worried reaction when blocked, and a happy expression when escaping. Reduce Motion disables decorative blinking. Shared low-poly facial expression geometries avoid extra per-feature meshes; each active creature adds one face draw call. Per-piece materials are released between levels.
 
 ### Creature regression checks
 

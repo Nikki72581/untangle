@@ -110,7 +110,7 @@ export function faceGeometry(style: Creature, expression: Expression): THREE.Buf
     }
     if (!snake) {
       // Small integrated blush and two curved feelers with rounded ends.
-      oval(side * 0.209, 0.154, 0.177, 0.034, 0.018, 0.035, '#d99686');
+      oval(side * 0.232, 0.16, 0.185, 0.034, 0.018, 0.035, '#d99686');
       tube([[side * 0.115, 0.218, -0.105], [side * 0.15, 0.335, -0.10],
         [side * 0.176, 0.394, -0.065]], 0.022, '#78886a');
       oval(side * 0.176, 0.394, -0.065, 0.039, 0.039, 0.039, '#d5c18b');
@@ -118,7 +118,7 @@ export function faceGeometry(style: Creature, expression: Expression): THREE.Buf
       oval(side * 0.054, 0.149, 0.351, 0.014, 0.010, 0.019, ink);
     }
   }
-  const noseZ = snake ? 0.355 : 0.324;
+  const noseZ = snake ? 0.398 : 0.348;
   const mouthY = snake ? 0.105 : 0.135;
   if (expression === 'worried') {
     oval(0, mouthY, noseZ + 0.007, 0.023, 0.026, 0.012, ink);
