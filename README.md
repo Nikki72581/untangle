@@ -31,11 +31,13 @@ The cube's grid grows with the arrow count while the cube stays the same size on
 
 ## How to play
 
-- **Drag** to turn the hedge, scroll or pinch to zoom.
-- **Tap an arrow** (anywhere on its squares) to slide it off. If another arrow blocks its path, you lose a heart (3 per level).
-- **Undo** takes back your last move (3 per level).
+- **Drag** to turn the cube, scroll or pinch to zoom. The reset view button restores the initial camera angle and fits the whole cube.
+- **Tap an arrow** (anywhere on its squares) to slide it off. If another arrow blocks its path, Challenge mode costs a heart (3 per level); Zen has no penalty.
+- **Undo** takes back your last move (3 per level in Challenge, unlimited successful moves in Zen).
 - **Hint** (light bulb) turns the cube to an arrow that can leave right now.
 - **Menu:** the game opens on a title screen (Play / Continue, Restart level, Settings, Install app, New game). The pause button (top left) or Esc opens the same menu during play.
+
+**Play modes:** Challenge keeps the original rules. Zen offers the same puzzles without lost hearts or undo limits. Switch modes from the menu; each has separate saved progress and the last-used mode is remembered. New game and Restart apply only to the selected mode. A skippable guided introduction appears for first-time players on level 1. Open How to Play → Guide Me to repeat it on the current puzzle without resetting progress.
 
 **Settings:** Appearance (Auto / Light / Dark), Grid on cube (on / off), and Arrow colors — eight colour themes: Classic, six drawn from Sandfall's scenes (River Valley, Desert Dusk, Coastal Morning, Autumn Orchard, Northern Night, Lavender Fields), and High Contrast, which stays distinct for colorblind players. Choices are remembered and apply instantly, even mid-level. Themes live in `src/palettes.ts`.
 
@@ -79,3 +81,11 @@ Import the GitHub repo at vercel.com/new; it detects Vite (build `npm run build`
 - Trigger a hint, then restart: the hint should be available immediately in the new level. Keyboard activation during the cooldown should not trigger another hint.
 - With system Reduce Motion enabled, the idle cube should not float, hint camera movement should snap, and decorative UI animations should be suppressed.
 - In a production preview, install the PWA, reload, then switch offline and reload again. Verify the puzzle and saved progress load. Other applications' caches on the same origin should survive service-worker activation.
+
+### Phase 2 checks
+
+- Continue an existing Challenge save after upgrading: the level, removed arrows, hearts and undos should match. Switch to Zen: it starts at level 1 unless it has its own save. Make moves in each mode, switch between them, reload, and verify both saves are independent.
+- In Zen, tap blocked arrows repeatedly: no hearts are lost, no loss screen appears, and mistakes do not create undo entries. Clear and undo more than three arrows. In Challenge, verify the original heart and undo limits still apply.
+- Finish a level in each mode: only that mode advances. Restart or New Game in one mode must leave the other mode's save intact.
+- In a fresh browser, select Play at level 1: the guide points to a clear arrow. Clear two arrows or press Skip, then reload; the guide should not appear automatically again. How to Play → Guide Me should restart it without changing the puzzle.
+- Rotate and zoom to an extreme position, then press Reset View. Test narrow phone screens and landscape rotation: the whole cube should fit. Trigger a hint facing the opposite direction; the camera must rotate around the cube without passing through it.

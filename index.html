@@ -61,8 +61,16 @@
         <span class="hearts" id="hearts" aria-label="Hearts left"></span>
       </div>
 
+      <aside class="guide" id="guide" hidden aria-live="polite">
+        <div><h2 id="guideTitle"></h2><p id="guideText"></p></div>
+        <button type="button" class="guide-skip" id="guideSkip">SKIP</button>
+      </aside>
+
       <section class="stage" id="stage">
         <canvas id="scene" aria-label="Untangle puzzle cube"></canvas>
+        <button class="icon-btn reset-view" id="resetView" aria-label="Reset cube view and zoom" title="Reset view">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path d="m12 7 5 3v5l-5 3-5-3v-5zM7 10l5 3 5-3m-5 3v5"/></svg>
+        </button>
       </section>
 
       <p class="hint" id="hint" role="status" aria-live="polite">DRAG TO TURN · TAP AN ARROW · IT SLIDES WHERE IT POINTS</p>
@@ -73,15 +81,32 @@
           <img class="menu-logo" src="/icons/icon.svg" alt="" />
           <h2 class="menu-title">UNTANGLE</h2>
           <p class="menu-tag">A CALM ARROW PUZZLE</p>
+          <div class="seg mode-picker" id="modePicker" role="group" aria-label="Game mode">
+            <button type="button" data-mode="challenge" aria-pressed="true">CHALLENGE</button><button type="button" data-mode="zen" aria-pressed="false">ZEN</button>
+          </div>
+          <p class="mode-description" id="modeDescription">Three hearts and three undos per level.</p>
           <div class="menu-buttons">
             <button class="menu-btn primary" id="mContinue"><span id="mContinueLabel">CONTINUE</span><small id="mContinueSub"></small></button>
             <button class="menu-btn" id="mRestart">RESTART LEVEL</button>
+            <button class="menu-btn" id="mHelp">HOW TO PLAY</button>
             <button class="menu-btn" id="mSettings">SETTINGS</button>
             <button class="menu-btn" id="mGames">MORE GAMES</button>
             <!-- Shown only when the game can be installed and isn't already -->
             <button class="menu-btn" id="installBtn" hidden>INSTALL APP</button>
             <button class="menu-btn quiet" id="mNew">NEW GAME</button>
           </div>
+        </div>
+
+        <div class="menu-pane" id="menuHelp" hidden>
+          <p class="menu-eyebrow">HOW TO PLAY</p>
+          <h3 class="confirm-title">One arrow at a time</h3>
+          <ol class="steps help-steps">
+            <li>Drag to turn the cube. Pinch or scroll to zoom; the reset view button restores the original angle.</li>
+            <li>Tap an arrow with a clear path ahead of its tip. It will slide away.</li>
+            <li>If another arrow blocks the path, clear that one first. Use the light bulb for a hint.</li>
+            <li>Challenge has three hearts and three undos per level. Zen has no penalties or undo limit. Each mode saves its own progress.</li>
+          </ol>
+          <div class="menu-buttons"><button class="menu-btn primary" id="guideStart">GUIDE ME</button><button class="menu-btn" data-back>BACK</button></div>
         </div>
 
         <div class="menu-pane" id="menuSettings" hidden>
@@ -129,8 +154,8 @@
 
         <div class="menu-pane" id="menuConfirm" hidden>
           <p class="menu-eyebrow">ARE YOU SURE?</p>
-          <h3 class="confirm-title">Start over from level 1?</h3>
-          <p class="confirm-text">Your progress will be reset.</p>
+          <h3 class="confirm-title" id="confirmTitle">Start over from level 1?</h3>
+          <p class="confirm-text" id="confirmText">Your progress will be reset.</p>
           <div class="menu-buttons">
             <button class="menu-btn primary" id="confirmYes">YES</button>
             <button class="menu-btn" data-back>CANCEL</button>
