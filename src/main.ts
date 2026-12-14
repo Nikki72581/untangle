@@ -84,6 +84,7 @@ class Game {
 
   level!: Level;
   private views: ArrowView[] = [];
+  private foliagePoints: THREE.Vector3[] = [];
   private cube: ReturnType<typeof buildCube> | null = null;
   private removed = new Set<number>();
   private hearts = MAX_HEARTS;
@@ -237,6 +238,7 @@ class Game {
     for (const view of this.views) view.dispose();
     this.root.clear();
     if (this.cube) {
+      this.cube.disposeFoliage();
       this.scene.remove(this.cube.shadow);
       for (const mesh of [this.cube.core, this.cube.shadow]) {
         mesh.geometry.dispose();
@@ -255,7 +257,7 @@ class Game {
     // Bigger grids are scaled down so the cube stays the same size and the arrows get smaller.
     this.root.scale.setScalar(CUBE_SIZE / N);
     this.cube = buildCube(N, CUBE_SIZE, this.theme(), this.showGrid, this.material.id);
-    this.root.add(this.cube.core);
+    this.root.add(this.cube.core, this.cube.foliage);
     this.scene.add(this.cube.shadow);
 
     for (const a of arrows) {
@@ -824,7 +826,13 @@ class Game {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const t = this.clock.elapsedTime;
 
-    for (const v of this.views) v.update(dt, !this.reducedMotion.matches);
+    const animate = !this.reducedMotion.matches;
+    for (const v of this.views) v.update(dt, animate);
+    if (this.material.id === 'garden' && this.cube) {
+      this.foliagePoints.length = 0;
+      if (animate) for (const v of this.views) v.foliageProbes(this.foliagePoints);
+      this.cube.updateFoliage(dt, this.foliagePoints, animate);
+    }
     this.root.position.y = this.reducedMotion.matches ? 0 : Math.sin(t * 1.1) * 0.06;
 
     if (this.camAnim && this.reducedMotion.matches) {
