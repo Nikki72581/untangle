@@ -148,6 +148,20 @@
               <button data-v="on">ON</button><button data-v="off">OFF</button>
             </div>
           </div>
+          <div class="setting">
+            <span class="setting-label">Sound effects</span>
+            <div class="seg" id="segSound" role="group" aria-label="Sound effects"><button data-v="on" aria-pressed="false">ON</button><button data-v="off" aria-pressed="true">OFF</button></div>
+          </div>
+          <div class="setting">
+            <span class="setting-label">Haptic feedback</span>
+            <div class="seg" id="segHaptics" role="group" aria-label="Haptic feedback"><button data-v="on" aria-pressed="false">ON</button><button data-v="off" aria-pressed="true">OFF</button></div>
+          </div>
+          <p class="setting-note" id="hapticsNote"></p>
+          <div class="setting">
+            <span class="setting-label">Ambient effects</span>
+            <div class="seg" id="segEffects" role="group" aria-label="Ambient effects"><button data-v="on" aria-pressed="true">ON</button><button data-v="off" aria-pressed="false">OFF</button></div>
+          </div>
+          <p class="setting-note">Gentle drifting particles, leaf movement and release effects. Reduce Motion also disables them.</p>
           <div class="setting stacked">
             <span class="setting-label">Puzzle pieces</span>
             <div class="piece-list" id="pieceList" role="group" aria-label="Puzzle piece style"></div>

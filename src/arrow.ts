@@ -53,6 +53,8 @@ export class ArrowView {
   private totalLen = 0;
 
   private offset = 0;
+  private releasePending = false;
+  private released = false;
   private speed = 0;
   private bumpDist = 0;
   private bumpT = 0;
@@ -288,6 +290,7 @@ export class ArrowView {
   /** Slide off the cube. */
   exit() {
     this.state = 'exiting';
+    this.releasePending = this.released = false;
     this.speed = EXIT_START_SPEED;
   }
 
@@ -315,11 +318,13 @@ export class ArrowView {
   /** Already gone (restoring a saved game): hide without animating. */
   hide() {
     this.state = 'gone';
+    this.releasePending = false;
     this.group.visible = false;
   }
 
   reset() {
     this.state = 'idle';
+    this.releasePending = this.released = false;
     this.offset = 0;
     this.group.visible = true;
     this.mat.opacity = 1;
@@ -337,6 +342,10 @@ export class ArrowView {
       this.speed = motion.speed;
       this.offset = motion.offset;
       const headS = this.offset + this.bodyLen;
+      if (!this.released && headS >= this.edgeS) {
+        this.released = true;
+        this.releasePending = true;
+      }
       this.mat.opacity = exitOpacity(headS, this.edgeS, this.totalLen);
       if (headS >= this.totalLen) {
         this.state = 'gone';
@@ -367,6 +376,13 @@ export class ArrowView {
       this.glowT -= dt;
       e.copy(this.base).multiplyScalar(0.5 * (0.5 + 0.5 * Math.sin(this.glowT * 9)) * Math.min(1, this.glowT));
     }
+  }
+
+  /** Consume the one-shot edge-crossing event, even if a fast exit is now gone. */
+  takeRelease(): THREE.Vector3 | null {
+    if (!this.releasePending) return null;
+    this.releasePending = false;
+    return this.sample(this.edgeS).pos;
   }
 
   /** Sample only moving pieces for the cosmetic leaf reaction, in cube-local units. */

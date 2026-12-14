@@ -9,6 +9,8 @@ import { PALETTES, arrowColor, paletteById } from './palettes';
 import { ArrowDef, Level, findBlocker, generateLevel, generateDailyLevel, generatePracticeLevel, occupancy } from './level';
 import { completedDates, dailyDate, dailyStats } from './daily';
 import type { Difficulty } from './level';
+import { Feedback } from './feedback';
+import { Effects } from './effects';
 
 const MAX_HEARTS = 3;
 /** On-screen width of the cube in world units, whatever its grid size. */
@@ -28,6 +30,9 @@ const DAILY_COMPLETED_KEY = 'untangle.daily.v1.completed';
 const PRACTICE_DIFFICULTY_KEY = 'untangle.practice.difficulty';
 const MATERIAL_KEY = 'untangle.material';
 const PIECE_STYLE_KEY = 'untangle.pieceStyle';
+const SOUND_KEY = 'untangle.sound';
+const HAPTICS_KEY = 'untangle.haptics';
+const EFFECTS_KEY = 'untangle.effects';
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard', 'expert', 'extreme'];
 const practiceDifficulty = (value: string | null): Difficulty => DIFFICULTIES.find(d => d === value) ?? 'easy';
 const HINT_TEXT = 'DRAG TO TURN · TAP A PIECE · IT SLIDES WHERE IT FACES';
@@ -85,6 +90,9 @@ class Game {
   level!: Level;
   private views: ArrowView[] = [];
   private foliagePoints: THREE.Vector3[] = [];
+  private feedback = new Feedback();
+  private effects = new Effects();
+  private showEffects = store.read(EFFECTS_KEY) !== 'off';
   private cube: ReturnType<typeof buildCube> | null = null;
   private removed = new Set<number>();
   private hearts = MAX_HEARTS;
@@ -135,6 +143,8 @@ class Game {
     this.camera.add(key, fill);
     this.scene.add(this.root);
 
+    this.feedback.setSound(store.read(SOUND_KEY) === 'on');
+    this.feedback.setHaptics(store.read(HAPTICS_KEY) === 'on');
     this.setupInput();
     this.setupUI();
     new ResizeObserver(() => this.resize()).observe($('stage'));
@@ -171,6 +181,7 @@ class Game {
       b.classList.toggle('on', (b as HTMLElement).dataset.v === this.themePref));
     this.ambient.intensity = dark ? 1.25 : 1.3;
     this.cube?.setLook(t, this.showGrid, this.material.id);
+    this.effects.configure(this.material.id, t, this.showEffects);
   }
 
   // ---------- level and mode ----------
@@ -237,6 +248,7 @@ class Game {
 
     for (const view of this.views) view.dispose();
     this.root.clear();
+    this.effects.clear();
     if (this.cube) {
       this.cube.disposeFoliage();
       this.scene.remove(this.cube.shadow);
@@ -256,6 +268,8 @@ class Game {
     const { N, arrows } = this.level;
     // Bigger grids are scaled down so the cube stays the same size and the arrows get smaller.
     this.root.scale.setScalar(CUBE_SIZE / N);
+    this.effects.group.scale.setScalar(N / CUBE_SIZE);
+    this.root.add(this.effects.group);
     this.cube = buildCube(N, CUBE_SIZE, this.theme(), this.showGrid, this.material.id);
     this.root.add(this.cube.core, this.cube.foliage);
     this.scene.add(this.cube.shadow);
@@ -371,6 +385,7 @@ class Game {
       this.history.push({ kind: 'exit', id, hearts: this.hearts });
       this.removed.add(id);
       view.exit();
+      this.feedback.play(this.removed.size === this.level.arrows.length ? 'complete' : 'clear', this.reducedMotion.matches);
       this.advanceGuide();
       if (this.removed.size === this.level.arrows.length) {
         this.over = true;
@@ -392,6 +407,7 @@ class Game {
         }
       }
     } else {
+      this.feedback.play('blocked', this.reducedMotion.matches);
       view.bump(blocker.index + 0.3);
       this.views[blocker.id].flash();
       if (this.mode === 'zen') {
@@ -420,6 +436,7 @@ class Game {
     if (!this.canPlay() || (this.mode !== 'zen' && this.undosLeft <= 0)) return;
     const move = this.history.pop();
     if (!move) return;
+    this.feedback.play('undo', this.reducedMotion.matches);
     if (move.kind === 'exit') {
       this.removed.delete(move.id);
       this.views[move.id].reset();
@@ -435,6 +452,7 @@ class Game {
   private hint() {
     const btn = $<HTMLButtonElement>('hintBtn');
     if (!this.canPlay() || btn.disabled || !this.pointToFreeArrow()) return;
+    this.feedback.play('hint', this.reducedMotion.matches);
     // Short cooldown, like Sandfall's hint button.
     btn.disabled = true;
     btn.classList.add('cooling');
@@ -676,6 +694,17 @@ class Game {
         this.updateSettings();
       }));
 
+    for (const [id, handler] of [
+      ['segSound', (on: boolean) => { this.feedback.setSound(on); store.write(SOUND_KEY, on ? 'on' : 'off'); if (on) this.feedback.play('hint', true); }],
+      ['segHaptics', (on: boolean) => { this.feedback.setHaptics(on); store.write(HAPTICS_KEY, on ? 'on' : 'off'); }],
+      ['segEffects', (on: boolean) => { this.showEffects = on; store.write(EFFECTS_KEY, on ? 'on' : 'off'); this.applyTheme(); }],
+    ] as const) {
+      document.querySelectorAll<HTMLButtonElement>(`#${id} button`).forEach(b => b.addEventListener('click', () => {
+        handler(b.dataset.v === 'on');
+        this.updateSettings();
+      }));
+    }
+    $('hapticsNote').textContent = this.feedback.hapticsSupported ? 'Vibration is disabled when Reduce Motion is active.' : 'Vibration is not available in this browser.';
     const pieceList = $('pieceList');
     for (const style of PIECE_STYLES) {
       const button = document.createElement('button');
@@ -749,6 +778,14 @@ class Game {
 
   /** Reflect the grid and colour-theme choices in the Settings pane. */
   private updateSettings() {
+    for (const [id, on] of [['segSound', this.feedback.sound], ['segHaptics', this.feedback.haptics], ['segEffects', this.showEffects]] as const) {
+      document.querySelectorAll<HTMLButtonElement>(`#${id} button`).forEach(b => {
+        const selected = (b.dataset.v === 'on') === on;
+        b.classList.toggle('on', selected);
+        b.setAttribute('aria-pressed', String(selected));
+        if (id === 'segHaptics') b.disabled = !this.feedback.hapticsSupported;
+      });
+    }
     document.querySelectorAll<HTMLElement>('#pieceList button').forEach((button) => {
       const selected = button.dataset.id === this.pieceStyle;
       button.classList.toggle('on', selected);
@@ -827,13 +864,19 @@ class Game {
     const t = this.clock.elapsedTime;
 
     const animate = !this.reducedMotion.matches;
-    for (const v of this.views) v.update(dt, animate);
+    const environmental = animate && this.showEffects;
+    for (const v of this.views) {
+      v.update(dt, animate);
+      const edge = v.takeRelease();
+      if (edge && environmental) this.effects.release(edge.multiplyScalar(CUBE_SIZE / this.level.N), new THREE.Vector3(...v.def.dir), v.headNormal(), arrowColor(this.palette, v.def.id));
+    }
+    this.effects.update(dt, environmental);
     if (this.material.id === 'garden' && this.cube) {
       this.foliagePoints.length = 0;
-      if (animate) for (const v of this.views) v.foliageProbes(this.foliagePoints);
-      this.cube.updateFoliage(dt, this.foliagePoints, animate);
+      if (environmental) for (const v of this.views) v.foliageProbes(this.foliagePoints);
+      this.cube.updateFoliage(dt, this.foliagePoints, environmental);
     }
-    this.root.position.y = this.reducedMotion.matches ? 0 : Math.sin(t * 1.1) * 0.06;
+    this.root.position.y = environmental ? Math.sin(t * 1.1) * 0.06 : 0;
 
     if (this.camAnim && this.reducedMotion.matches) {
       this.camera.position.copy(this.camAnim.to);
