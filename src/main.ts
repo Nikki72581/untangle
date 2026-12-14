@@ -40,6 +40,12 @@ interface Save {
 }
 
 const store = {
+  read(k: string): string | null {
+    try { return localStorage.getItem(k); } catch { return null; }
+  },
+  write(k: string, v: string) {
+    try { localStorage.setItem(k, v); } catch { /* private mode or full */ }
+  },
   get<T>(k: string): T | null {
     try { const v = localStorage.getItem(k); return v === null ? null : (JSON.parse(v) as T); } catch { return null; }
   },
@@ -70,9 +76,15 @@ class Game {
   private undosLeft = MAX_UNDOS;
   private history: Move[] = [];
   private over = false;
-  private themePref: ThemePref = (localStorage.getItem(THEME_KEY) as ThemePref) || 'auto';
-  private palette = paletteById(localStorage.getItem(PALETTE_KEY));
-  private showGrid = localStorage.getItem(GRID_KEY) !== 'off';
+  private themePref: ThemePref = (() => {
+    const value = store.read(THEME_KEY);
+    return value === 'light' || value === 'dark' ? value : 'auto';
+  })();
+  private palette = paletteById(store.read(PALETTE_KEY));
+  private showGrid = store.read(GRID_KEY) !== 'off';
+  private reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  private doneTimer = 0;
+  private hintCooldown = 0;
 
   private camAnim: { from: THREE.Vector3; to: THREE.Vector3; t: number } | null = null;
 
@@ -103,7 +115,8 @@ class Game {
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
 
     // Pick up exactly where the player left off, then open on the title screen.
-    this.loadLevel(Number(localStorage.getItem(LEVEL_KEY)) || 1, true);
+    const savedLevel = Number(store.read(LEVEL_KEY));
+    this.loadLevel(Number.isSafeInteger(savedLevel) && savedLevel > 0 ? savedLevel : 1, true);
     this.openMenu();
     // Save when switching away or closing, so the camera angle is kept too.
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
@@ -134,12 +147,24 @@ class Game {
   // ---------- level ----------
 
   private loadLevel(n: number, restore = false) {
+    clearTimeout(this.doneTimer);
+    clearTimeout(this.hintCooldown);
+    $('hintBtn').classList.remove('cooling');
+    $<HTMLButtonElement>('hintBtn').disabled = false;
     this.level = generateLevel(n);
-    localStorage.setItem(LEVEL_KEY, String(n));
+    store.write(LEVEL_KEY, String(n));
     if (!restore) store.remove(SAVE_KEY);
 
+    for (const view of this.views) view.dispose();
     this.root.clear();
-    if (this.cube) this.scene.remove(this.cube.shadow);
+    if (this.cube) {
+      this.scene.remove(this.cube.shadow);
+      for (const mesh of [this.cube.core, this.cube.shadow]) {
+        mesh.geometry.dispose();
+        mesh.material.map?.dispose();
+        mesh.material.dispose();
+      }
+    }
     this.views = [];
     this.removed.clear();
     this.history = [];
@@ -180,7 +205,6 @@ class Game {
 
   private save() {
     if (this.over) return;
-    if (this.history.length === 0) return store.remove(SAVE_KEY); // nothing worth keeping
     const c = this.camera.position;
     store.set(SAVE_KEY, {
       v: SAVE_VERSION, level: this.level.number, count: this.level.arrows.length,
@@ -191,8 +215,15 @@ class Game {
 
   private loadSave(): Save | null {
     const s = store.get<Save>(SAVE_KEY);
-    const ok = s && s.v === SAVE_VERSION && s.level === this.level.number && s.count === this.level.arrows.length;
-    return ok ? s : null;
+    if (!s || s.v !== SAVE_VERSION || s.level !== this.level.number || s.count !== this.level.arrows.length) return null;
+    const validId = (id: number) => Number.isInteger(id) && id >= 0 && id < this.level.arrows.length;
+    const validHearts = (h: number) => Number.isInteger(h) && h > 0 && h <= MAX_HEARTS;
+    if (!Array.isArray(s.removed) || !s.removed.every(validId) || new Set(s.removed).size !== s.removed.length || s.removed.length >= s.count ||
+        !validHearts(s.hearts) || !Number.isInteger(s.undosLeft) || s.undosLeft < 0 || s.undosLeft > MAX_UNDOS ||
+        !Array.isArray(s.history) || !s.history.every((move) => move && validHearts(move.hearts) &&
+          (move.kind === 'hit' || (move.kind === 'exit' && validId(move.id)))) ||
+        !Array.isArray(s.cam) || s.cam.length !== 3 || !s.cam.every(Number.isFinite)) return null;
+    return s;
   }
 
   /** Put back a saved level: cleared arrows, hearts, undos and camera angle. */
@@ -233,7 +264,7 @@ class Game {
   }
 
   tap(id: number) {
-    if (this.over) return;
+    if (!this.canPlay()) return;
     const view = this.views[id];
     if (view.state !== 'idle' || this.removed.has(id)) return;
 
@@ -246,8 +277,8 @@ class Game {
         this.over = true;
         // Move on now, so closing the app on the "complete" card still lands on the next level.
         store.remove(SAVE_KEY);
-        localStorage.setItem(LEVEL_KEY, String(this.level.number + 1));
-        setTimeout(() => this.showDone(`${this.level.difficulty.toUpperCase()} · COMPLETE`, `Level ${this.level.number}`,
+        store.write(LEVEL_KEY, String(this.level.number + 1));
+        this.doneTimer = window.setTimeout(() => this.showDone(`${this.level.difficulty.toUpperCase()} · COMPLETE`, `Level ${this.level.number}`,
           `All ${this.level.arrows.length} arrows found their way out.`, 'NEXT LEVEL',
           () => this.loadLevel(this.level.number + 1)), 1000);
       }
@@ -262,7 +293,7 @@ class Game {
       if (this.hearts <= 0) {
         this.over = true;
         store.remove(SAVE_KEY);
-        setTimeout(() => this.showDone('OUT OF HEARTS', 'A little tangled', 'Take another look and try again.', 'TRY AGAIN',
+        this.doneTimer = window.setTimeout(() => this.showDone('OUT OF HEARTS', 'A little tangled', 'Take another look and try again.', 'TRY AGAIN',
           () => this.loadLevel(this.level.number)), 800);
       }
       this.save();
@@ -273,7 +304,7 @@ class Game {
   }
 
   private undo() {
-    if (this.over || this.undosLeft <= 0) return;
+    if (!this.canPlay() || this.undosLeft <= 0) return;
     const move = this.history.pop();
     if (!move) return;
     if (move.kind === 'exit') {
@@ -289,7 +320,8 @@ class Game {
 
   /** Pulse an arrow that can leave right now, and turn the cube towards it. */
   private hint() {
-    if (this.over) return;
+    const btn = $<HTMLButtonElement>('hintBtn');
+    if (!this.canPlay() || btn.disabled) return;
     const rest = this.remaining();
     const occ = occupancy(rest);
     const free = rest.filter((a) => this.views[a.id].state === 'idle' && !findBlocker(a, occ, this.level.N));
@@ -303,26 +335,47 @@ class Game {
     this.camAnim = { from: this.camera.position.clone(), to, t: 0 };
 
     // Short cooldown, like Sandfall's hint button.
-    const btn = $('hintBtn');
+    btn.disabled = true;
     btn.classList.add('cooling');
-    setTimeout(() => btn.classList.remove('cooling'), 2500);
+    this.hintCooldown = window.setTimeout(() => {
+      btn.classList.remove('cooling');
+      btn.disabled = this.over;
+    }, 2500);
   }
 
   // ---------- input ----------
 
+  private canPlay() {
+    return !this.over && $('menu').hidden && $('done').hidden && $('installSheet').hidden;
+  }
+
   private setupInput() {
-    let down: { x: number; y: number; t: number } | null = null;
+    const pointers = new Set<number>();
+    let down: { id: number; x: number; y: number; t: number } | null = null;
     this.canvas.addEventListener('pointerdown', (e) => {
-      down = { x: e.clientX, y: e.clientY, t: performance.now() };
+      pointers.add(e.pointerId);
       this.camAnim = null;
+      down = pointers.size === 1 && e.button === 0 && this.canPlay()
+        ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null;
     });
-    this.canvas.addEventListener('pointerup', (e) => {
-      if (!down) return;
-      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-      const quick = performance.now() - down.t < 500;
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (down?.id === e.pointerId && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 8) down = null;
+    });
+    // Listen in the capture phase before OrbitControls releases pointer capture.
+    window.addEventListener('pointerup', (e) => {
+      if (!pointers.delete(e.pointerId)) return;
+      const tap = down;
       down = null;
-      if (moved < 8 && quick) this.pick(e.clientX, e.clientY);
-    });
+      if (tap?.id === e.pointerId && pointers.size === 0 && e.button === 0 &&
+          Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 && performance.now() - tap.t < 500 &&
+          this.canPlay()) this.pick(e.clientX, e.clientY);
+    }, true);
+    const cancel = (e: PointerEvent) => {
+      if (pointers.delete(e.pointerId)) down = null;
+    };
+    window.addEventListener('pointercancel', cancel, true);
+    this.canvas.addEventListener('lostpointercapture', cancel);
+    window.addEventListener('blur', () => { pointers.clear(); down = null; });
   }
 
   private pick(x: number, y: number) {
@@ -361,7 +414,8 @@ class Game {
 
   /** The title screen at launch and the pause screen during play (like Sandfall's). */
   private openMenu() {
-    const started = this.history.length > 0;
+    if (this.over) return;
+    const started = this.history.length > 0 || this.undosLeft < MAX_UNDOS;
     const pct = Math.round((this.removed.size / this.level.arrows.length) * 100);
     $('mContinueLabel').textContent = started ? 'CONTINUE' : 'PLAY';
     $('mContinueSub').textContent = started ? `${this.levelLabel()} · ${pct}%` : this.levelLabel();
@@ -395,7 +449,7 @@ class Game {
     document.querySelectorAll<HTMLElement>('#segGrid button').forEach((b) =>
       b.addEventListener('click', () => {
         this.showGrid = b.dataset.v === 'on';
-        localStorage.setItem(GRID_KEY, this.showGrid ? 'on' : 'off');
+        store.write(GRID_KEY, this.showGrid ? 'on' : 'off');
         this.applyTheme();
         this.updateSettings();
       }));
@@ -420,7 +474,7 @@ class Game {
 
   private setPalette(id: string) {
     this.palette = paletteById(id);
-    localStorage.setItem(PALETTE_KEY, this.palette.id);
+    store.write(PALETTE_KEY, this.palette.id);
     for (const v of this.views) v.setColor(arrowColor(this.palette, v.def.id));
     this.updateSettings();
   }
@@ -438,7 +492,7 @@ class Game {
 
   private setThemePref(p: ThemePref) {
     this.themePref = p;
-    localStorage.setItem(THEME_KEY, p);
+    store.write(THEME_KEY, p);
     this.applyTheme();
   }
 
@@ -449,6 +503,9 @@ class Game {
     const pct = Math.round((this.removed.size / total) * 100);
     $('barFill').style.width = `${pct}%`;
     $('pct').textContent = `${pct}%`;
+    $('barFill').parentElement?.setAttribute('aria-valuenow', String(pct));
+    $('hearts').setAttribute('aria-label', `${this.hearts} of ${MAX_HEARTS} hearts left`);
+    if (this.over) $<HTMLButtonElement>('hintBtn').disabled = true;
     $('hearts').innerHTML = Array.from({ length: MAX_HEARTS }, () => HEART_SVG).join('');
     document.querySelectorAll('.heart').forEach((h, i) => h.classList.toggle('lost', i >= this.hearts));
     $('undoCount').textContent = String(this.undosLeft);
@@ -488,8 +545,12 @@ class Game {
     const t = this.clock.elapsedTime;
 
     for (const v of this.views) v.update(dt);
-    this.root.position.y = Math.sin(t * 1.1) * 0.06;
+    this.root.position.y = this.reducedMotion.matches ? 0 : Math.sin(t * 1.1) * 0.06;
 
+    if (this.camAnim && this.reducedMotion.matches) {
+      this.camera.position.copy(this.camAnim.to);
+      this.camAnim = null;
+    }
     if (this.camAnim) {
       this.camAnim.t = Math.min(1, this.camAnim.t + dt / 0.7);
       const k = 1 - Math.pow(1 - this.camAnim.t, 3);

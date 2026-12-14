@@ -39,7 +39,7 @@ The cube's grid grows with the arrow count while the cube stays the same size on
 
 **Settings:** Appearance (Auto / Light / Dark), Grid on cube (on / off), and Arrow colors — eight colour themes: Classic, six drawn from Sandfall's scenes (River Valley, Desert Dusk, Coastal Morning, Autumn Orchard, Northern Night, Lavender Fields), and High Contrast, which stays distinct for colorblind players. Choices are remembered and apply instantly, even mid-level. Themes live in `src/palettes.ts`.
 
-**Saving:** progress saves automatically after every move and whenever you switch away or close the game, so reopening picks up exactly where you left off: cleared arrows, hearts, undos left and even the camera angle. Finishing a level moves the save on to the next one; Restart level or running out of hearts clears it.
+**Saving:** progress (including spent undos even if you undo every move) saves automatically after every move and whenever you switch away or close the game, so reopening picks up exactly where you left off: cleared arrows, hearts, undos left and even the camera angle. Finishing a level moves the save on to the next one; Restart level or running out of hearts clears it.
 
 ## Install it as an app
 
@@ -70,3 +70,12 @@ Import the GitHub repo at vercel.com/new; it detects Vite (build `npm run build`
 - `src/board.ts` — the cube itself, per theme
 - `src/main.ts` — game rules, input, menu, HUD, theme, saving
 - `src/pwa.ts` — service worker registration and the install button
+
+## Regression checks
+
+- On a touch device, pinch and release both fingers over arrows: no move or heart should be consumed. Drag away and back before releasing: no move should occur. A single short tap should still work.
+- Make one move, undo it, reload: the spent undo and camera position should be restored. Restart the level: hearts and undos should reset.
+- Complete a level, then press Escape during the exit animation: the completion screen should still advance exactly one level. Repeat after losing the last heart; Retry should reload the same level.
+- Trigger a hint, then restart: the hint should be available immediately in the new level. Keyboard activation during the cooldown should not trigger another hint.
+- With system Reduce Motion enabled, the idle cube should not float, hint camera movement should snap, and decorative UI animations should be suppressed.
+- In a production preview, install the PWA, reload, then switch offline and reload again. Verify the puzzle and saved progress load. Other applications' caches on the same origin should survive service-worker activation.

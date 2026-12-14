@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Untangle</title>
     <meta name="description" content="A calm 3D puzzle. Turn the cube and slide every arrow off it." />
     <meta name="theme-color" content="#f8f1e7" />
@@ -56,7 +56,7 @@
       </header>
 
       <div class="progress">
-        <div class="bar"><div class="bar-fill" id="barFill"></div></div>
+        <div class="bar" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="bar-fill" id="barFill"></div></div>
         <span id="pct">0%</span>
         <span class="hearts" id="hearts" aria-label="Hearts left"></span>
       </div>
@@ -65,7 +65,7 @@
         <canvas id="scene" aria-label="Untangle puzzle cube"></canvas>
       </section>
 
-      <p class="hint" id="hint">DRAG TO TURN · TAP AN ARROW · IT SLIDES WHERE IT POINTS</p>
+      <p class="hint" id="hint" role="status" aria-live="polite">DRAG TO TURN · TAP AN ARROW · IT SLIDES WHERE IT POINTS</p>
 
       <!-- Menu: the title screen at launch, and the pause screen during play -->
       <section class="menu" id="menu" hidden>
@@ -155,7 +155,7 @@
     </div>
 
     <div class="overlay" id="done" hidden>
-      <div class="done-card">
+      <div class="done-card" role="dialog" aria-labelledby="doneTitle" aria-describedby="doneText">
         <p class="eyebrow" id="doneEyebrow">LEVEL COMPLETE</p>
         <h2 id="doneTitle"></h2>
         <p class="done-text" id="doneText"></p>

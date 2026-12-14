@@ -34,7 +34,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);
+    for (const key of await caches.keys()) if (key.startsWith('untangle-') && key !== CACHE) await caches.delete(key);
     await self.clients.claim();
   })());
 });
@@ -53,7 +53,7 @@ self.addEventListener('fetch', (event) => {
       try {
         const fresh = await fetch(req);
         const cache = await caches.open(CACHE);
-        cache.put('/', fresh.clone());
+        if (fresh.ok) await cache.put('/', fresh.clone()).catch(() => {});
         return fresh;
       } catch {
         return (await caches.match('/', { ignoreVary: true })) || Response.error();
@@ -63,15 +63,16 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Everything else: answer from the cache, refresh it in the background.
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE);
-    // ignoreVary: servers often send "Vary: Origin", and module scripts are
-    // requested with an Origin header that the install-time copies lack.
-    const cached = await cache.match(req, { ignoreVary: true });
-    const refresh = fetch(req).then((res) => {
-      if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
-      return res;
-    }).catch(() => cached);
-    return cached || refresh;
-  })());
+  const cacheReady = caches.open(CACHE);
+  // Keep the worker alive until the background cache write finishes.
+  const cached = cacheReady.then((cache) => cache.match(req, { ignoreVary: true }));
+  const refresh = fetch(req).then(async (res) => {
+    if (res.ok || res.type === 'opaque') {
+      const copy = res.clone();
+      await cacheReady.then((cache) => cache.put(req, copy)).catch(() => {});
+    }
+    return res;
+  }).catch(async () => (await cached) || Response.error());
+  event.waitUntil(refresh.then(() => {}));
+  event.respondWith(cached.then((res) => res || refresh));
 });
