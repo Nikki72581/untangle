@@ -182,6 +182,12 @@ export class ArrowView {
     this.head.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hRight, hUp, h.tan));
   }
 
+  /** Release per-arrow GPU resources; the head and tail geometries are shared. */
+  dispose() {
+    this.body.geometry.dispose();
+    this.mat.dispose();
+  }
+
   /** Slide off the cube. */
   exit() {
     this.state = 'exiting';
@@ -220,6 +226,8 @@ export class ArrowView {
     this.offset = 0;
     this.group.visible = true;
     this.mat.opacity = 1;
+    this.flashT = this.glowT = 0;
+    this.mat.emissive.setRGB(0, 0, 0);
     this.layout();
   }
 
@@ -230,7 +238,7 @@ export class ArrowView {
       this.offset += this.speed * dt;
       const headS = this.offset + this.bodyLen;
       const past = Math.max(0, (headS - this.edgeS) / (this.totalLen - this.edgeS));
-      this.mat.opacity = 1 - past * past;
+      this.mat.opacity = Math.max(0, 1 - past * past);
       if (headS >= this.totalLen) {
         this.state = 'gone';
         this.group.visible = false;
