@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
-import { creatureRadius, creatureThickness, faceGeometry, caterpillarHeadGeometry, snakeHeadGeometry, shadeSkin, skinTone } from './creatures';
+import { HEAD_PLACEMENT, creatureRadius, creatureThickness, faceGeometry, skinFeatureGeometry, caterpillarHeadGeometry, snakeHeadGeometry, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, Expression } from './creatures';
 import { PIECE_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
@@ -31,6 +31,47 @@ const headGeo = (() => {
 const v3 = (a: V3) => new THREE.Vector3(a[0], a[1], a[2]);
 const UP = new THREE.Vector3(0, 1, 0);
 const FLASH = new THREE.Color('#c0674f');
+
+/**
+ * Darken a surface where it turns away from the camera, like a soft drawn edge.
+ * The scene's light is mostly ambient, which makes rounded bodies read as flat
+ * cutouts against the pale cube; this restores the sense of volume on any
+ * background. `strength` 0 leaves the stock shader untouched.
+ */
+export function setEdgeShade(mat: THREE.MeshPhysicalMaterial, strength: number) {
+  if (mat.userData.edgeShade === strength) return;
+  mat.userData.edgeShade = strength;
+  mat.onBeforeCompile = strength > 0 ? (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `
+      float edgeFacing = abs(dot(normal, normalize(vViewPosition)));
+      diffuseColor.rgb *= mix(${(1 - strength).toFixed(3)}, 1.0, smoothstep(0.0, 0.75, edgeFacing));
+      #include <lights_physical_fragment>
+      #ifdef USE_COLOR
+        // Shadowed hollows (dark vertex color, e.g. inside a mouth) lose their sheen and gloss.
+        float cavityLight = smoothstep(0.3, 0.8, max(vColor.r, max(vColor.g, vColor.b)));
+        #ifdef USE_SHEEN
+          material.sheenColor *= cavityLight;
+        #endif
+        #ifdef USE_CLEARCOAT
+          material.clearcoat *= cavityLight;
+        #endif
+      #endif`);
+  } : () => {};
+  mat.customProgramCacheKey = () => 'edge' + strength;
+  mat.needsUpdate = true;
+}
+
+/** Surface finish per style. Classic stays matte; caterpillars get a soft velvet
+ * sheen at their edges and snakes a glossy coat, so light shows their curvature. */
+function applyFinish(mat: THREE.MeshPhysicalMaterial, style: PieceStyle) {
+  setEdgeShade(mat, style === 'classic' ? 0 : 0.3);
+  mat.roughness = style === 'snake' ? 0.42 : style === 'caterpillar' ? 0.62 : 0.6;
+  mat.sheen = style === 'caterpillar' ? 0.7 : 0;
+  mat.sheenRoughness = 0.45;
+  mat.sheenColor.set('#fff4e0');
+  mat.clearcoat = style === 'snake' ? 0.7 : 0;
+  mat.clearcoatRoughness = 0.22;
+}
 
 export type ArrowState = 'idle' | 'exiting' | 'bump' | 'gone';
 
@@ -65,11 +106,13 @@ export class ArrowView {
   private tail: THREE.Mesh;
   private head: THREE.Mesh;
   private headRig = new THREE.Group();
-  private face: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
+  private face: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial> | null = null;
+  /** Lips, nostril rims and nose, drawn in the piece's own skin material. */
+  private features: THREE.Mesh | null = null;
   private expression: Expression | null = null;
   private style: PieceStyle = 'classic';
   private faceClock = 0;
-  private mat: THREE.MeshStandardMaterial;
+  private mat: THREE.MeshPhysicalMaterial;
   private base: THREE.Color;
   private count: number;
   private rings = RING;
@@ -79,7 +122,7 @@ export class ArrowView {
   constructor(readonly def: ArrowDef, N: number, color: string, style: PieceStyle = 'classic') {
     this.buildPath(N);
     this.base = new THREE.Color(color);
-    this.mat = new THREE.MeshStandardMaterial({ color: this.base, roughness: 0.6, metalness: 0, transparent: true });
+    this.mat = new THREE.MeshPhysicalMaterial({ color: this.base, roughness: 0.6, metalness: 0, transparent: true });
 
     this.count = Math.ceil(this.bodyLen / SPACING) + 1;
     this.body = new THREE.Mesh(this.shaftGeometry(), this.mat);
@@ -200,9 +243,7 @@ export class ArrowView {
         nor.setXYZ(index, nv.x, nv.y, nv.z);
         if (colors) {
           // Low-contrast overlapping scale rows or darker segment creases.
-          const detail = this.style === 'snake'
-            ? 0.055 * Math.cos(s * Math.PI * 2 / 0.17 + (j % 2) * Math.PI) * Math.max(0, cy) - 0.025 * Math.cos(a * 3)
-            : -0.08 * (0.5 - 0.5 * Math.cos(s * Math.PI * 2 / 0.42));
+          const detail = this.style === 'snake' ? snakeDetail(s, j, cx, cy) : caterpillarDetail(s, cy);
           const [r, g, b] = skinTone(cy, detail);
           colors.setXYZ(index, r, g, b);
         }
@@ -247,22 +288,34 @@ export class ArrowView {
       this.head.geometry = headGeo;
       this.head.position.set(0, 0, 0);
       this.head.scale.setScalar(1);
-      this.mat.roughness = 0.6;
+      applyFinish(this.mat, style);
       if (this.face) {
         this.headRig.remove(this.face);
         this.face.material.dispose();
         this.face = null;
       }
+      if (this.features) {
+        this.headRig.remove(this.features);
+        this.features = null;
+      }
     } else {
       this.head.geometry = style === 'snake' ? snakeHeadGeometry : caterpillarHeadGeometry;
-      this.head.position.set(0, 0.048, 0.035);
-      this.head.scale.set(style === 'snake' ? 0.275 : 0.285, style === 'snake' ? 0.22 : 0.25, style === 'snake' ? 0.385 : 0.335);
-      this.mat.roughness = style === 'snake' ? 0.39 : 0.55;
+      const place = HEAD_PLACEMENT[style];
+      this.head.position.set(place.position[0], place.position[1], place.position[2]);
+      this.head.scale.set(place.scale[0], place.scale[1], place.scale[2]);
+      applyFinish(this.mat, style);
       if (!this.face) {
-        const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.49, metalness: 0, transparent: true });
+        // Glossy, like wet eyes: the clear coat gives the eyes and mouth a crisp highlight.
+        const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12, transparent: true });
+        setEdgeShade(material, 0.2);
         this.face = new THREE.Mesh(faceGeometry(style, 'calm'), material);
         this.face.userData.arrowId = this.def.id;
         this.headRig.add(this.face);
+      }
+      if (!this.features) {
+        this.features = new THREE.Mesh(skinFeatureGeometry(style, 'calm'), this.mat);
+        this.features.userData.arrowId = this.def.id;
+        this.headRig.add(this.features);
       }
       this.updateFace(0, false);
     }
@@ -275,6 +328,7 @@ export class ArrowView {
     const expression: Expression = this.state === 'exiting' ? 'happy' : this.state === 'bump' || this.flashT > 0 ? 'worried' : animate && this.faceClock < 0.14 ? 'blink' : 'calm';
     if (this.expression !== expression) {
       this.face.geometry = faceGeometry(this.style, expression);
+      if (this.features) this.features.geometry = skinFeatureGeometry(this.style, expression);
       this.expression = expression;
     }
     this.face.material.opacity = this.mat.opacity;
@@ -400,4 +454,21 @@ export class ArrowView {
   headNormal() {
     return v3(this.def.cells[this.def.cells.length - 1].n);
   }
+}
+
+/** Snake skin: overlapping scale rows, plus a darker dorsal saddle pattern that
+ * wraps over the back, so the pattern bends with the body and shows its roundness. */
+function snakeDetail(s: number, ring: number, cx: number, cy: number) {
+  const top = Math.max(0, cy);
+  const scales = 0.06 * Math.cos(s * Math.PI * 2 / 0.17 + (ring % 2) * Math.PI) * top;
+  const saddle = Math.pow(0.5 + 0.5 * Math.cos(s * Math.PI * 2 / 0.46), 3) * Math.pow(top, 1.5);
+  const flank = Math.pow(Math.abs(cx), 4) * 0.05; // lighter side stripe
+  return scales - 0.16 * saddle + flank;
+}
+
+/** Caterpillar: deep creases between lobes and a light crest on top of each lobe. */
+function caterpillarDetail(s: number, cy: number) {
+  const fold = 0.5 - 0.5 * Math.cos(s * Math.PI * 2 / 0.42); // 0 on a lobe, 1 in a crease
+  const crest = (1 - fold) * Math.pow(Math.max(0, cy), 2);
+  return -0.17 * Math.pow(fold, 1.6) + 0.06 * crest;
 }

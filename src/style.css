@@ -4,7 +4,7 @@
   --paper: #f8f1e7;
   --paper-2: #f1e7da;
   --ink: #3c3a36;
-  --muted: #8a8378;
+  --muted: #6b645a; /* 4.5:1+ on both paper tones */
   --line: #e4dacb;
   --bar: #ebe2d5;
   --frame: #fffaf3;
@@ -340,3 +340,57 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .piece-caterpillar b { background: #d6b180; }
 .piece-snake i { height: 12px; top: 12px; background: #96b5a2; clip-path: polygon(0 45%, 100% 0, 100% 100%, 0 55%); }
 .piece-snake b { width: 24px; height: 17px; top: 9px; background: #96b5a2; border-radius: 60% 48% 48% 60%; }
+
+/* ---------- UI/UX pass: touch targets, readability, settings layout ---------- */
+
+/* Header controls: 40px buttons with a 44px tap area, so they're easy to hit on phones. */
+.top { grid-template-columns: 84px 1fr 84px; }
+.icon-btn { width: 40px; height: 40px; }
+.icon-btn::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; }
+.reset-view { width: 44px; height: 44px; }
+/* Undo count as a small badge instead of a loose digit. */
+.count {
+  right: 0; bottom: 1px; min-width: 15px; height: 15px; padding: 0 3px;
+  display: grid; place-items: center; border-radius: 8px;
+  background: var(--bar); color: var(--ink); font-size: 10px;
+}
+.hint { font-size: 12px; }
+@media (max-height: 760px) {
+  .top { grid-template-columns: 84px 1fr 84px; }
+  .icon-btn { width: 40px; height: 40px; }
+  .hint { font-size: 11px; }
+}
+@media (max-width: 380px) {
+  .top { grid-template-columns: 80px 1fr 80px; }
+  .icon-btn { width: 38px; height: 38px; }
+  .icon-btn::after { inset: -3px; }
+}
+
+/* Main menu: the less-used links sit side by side, so the list is shorter. */
+.menu-row { display: flex; gap: 10px; width: 100%; }
+.menu-row > .menu-btn { flex: 1; }
+.menu-btn.small { font-size: 12px; letter-spacing: 0.12em; padding: 10px 12px; }
+
+/* Settings: a pinned header with Back, grouped sections, left-aligned notes. */
+.settings-pane { text-align: left; align-items: stretch; padding-bottom: 4px; }
+.pane-bar {
+  position: sticky; top: 0; z-index: 1;
+  display: grid; grid-template-columns: 44px 1fr 44px; align-items: center;
+  margin: 0 -4px 2px; padding: 0 0 6px;
+  background: var(--veil);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.pane-title { margin: 0; text-align: center; outline: none; }
+.pane-back { color: var(--ink); }
+.setting-group {
+  font-size: 12px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--muted); margin: 18px 0 2px;
+}
+.setting-group:first-of-type { margin-top: 6px; }
+.settings-pane .setting-note { margin-top: 6px; margin-bottom: 4px; font-size: 14px; line-height: 1.3; }
+.settings-pane .setting.stacked .setting-note { margin: 0; }
+.settings-pane .seg button { min-height: 32px; }
+.seg button:disabled { opacity: 0.45; cursor: default; }
+@media (max-width: 480px) {
+  .hint { letter-spacing: 0.07em; padding: 0 4px; }
+}

@@ -153,6 +153,7 @@ class Game {
     // Pick up exactly where the player left off, then open on the title screen.
     this.loadModeProgress();
     this.openMenu();
+    this.moveFocus = true;
     // Save when switching away or closing, so the camera angle is kept too.
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
     addEventListener('pagehide', () => this.save());
@@ -177,8 +178,11 @@ class Game {
     else delete document.documentElement.dataset.theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#23201c' : '#f8f1e7');
     $('themeBtn').classList.toggle('is-dark', dark);
-    document.querySelectorAll('#segTheme button').forEach((b) =>
-      b.classList.toggle('on', (b as HTMLElement).dataset.v === this.themePref));
+    document.querySelectorAll<HTMLElement>('#segTheme button').forEach((b) => {
+      const on = b.dataset.v === this.themePref;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
     this.ambient.intensity = dark ? 1.25 : 1.3;
     this.cube?.setLook(t, this.showGrid, this.material.id);
     this.effects.configure(this.material.id, t, this.showEffects);
@@ -575,8 +579,24 @@ class Game {
 
   // ---------- UI ----------
 
+  private paneOpener: HTMLElement | null = null;
+  /** False until the title screen first shows, so launch doesn't draw a focus ring on Play. */
+  private moveFocus = false;
+
   private showPane(id: string) {
+    // Remember which main-menu button opened a sub-pane, to return focus there on Back.
+    const active = document.activeElement as HTMLElement | null;
+    if (id !== 'menuMain' && active && $('menuMain').contains(active)) this.paneOpener = active;
     for (const p of ['menuMain', 'menuSettings', 'menuGames', 'menuConfirm', 'menuHelp', 'menuStats']) $(p).hidden = p !== id;
+    const pane = $(id);
+    pane.scrollTop = 0;
+    // Move keyboard focus into the new pane, so Tab starts there and screen readers announce it.
+    const back = id === 'menuMain' && this.paneOpener && !this.paneOpener.hidden ? this.paneOpener : null;
+    if (id === 'menuMain') this.paneOpener = null;
+    const target = back ?? pane.querySelector<HTMLElement>('[tabindex="-1"]') ??
+      pane.querySelector<HTMLElement>('.menu-btn.primary:not([disabled])') ??
+      pane.querySelector<HTMLElement>('button:not([disabled]):not([hidden]), a[href], select');
+    if (this.moveFocus) target?.focus({ preventScroll: true });
   }
 
   /** The title screen at launch and the pause screen during play (like Sandfall's). */
@@ -615,8 +635,8 @@ class Game {
       b.setAttribute('aria-pressed', String(active));
     });
     $('modeDescription').textContent = daily ? `${this.dailyDay} · One shared puzzle a day (UTC).` : practice ? 'Choose a difficulty. Each tier saves separately.' : this.mode === 'zen' ? 'No lives to lose. No limits on undo.' : 'Three hearts and three undos per level.';
-    this.showPane('menuMain');
     $('menu').hidden = false;
+    this.showPane('menuMain');
   }
 
   private showStats() {
@@ -647,7 +667,12 @@ class Game {
   }
 
   private setupUI() {
-    const close = () => { if (!this.dailyComplete()) $('menu').hidden = true; else this.showPane('menuMain'); };
+    const close = () => {
+      if (this.dailyComplete()) { this.showPane('menuMain'); return; }
+      const hadFocus = $('menu').contains(document.activeElement);
+      $('menu').hidden = true;
+      if (hadFocus) $('menuBtn').focus({ preventScroll: true });
+    };
 
     $('menuBtn').addEventListener('click', () => this.openMenu());
     $('mContinue').addEventListener('click', () => {
@@ -679,6 +704,7 @@ class Game {
     addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || !$('done').hidden || !$('installSheet').hidden) return;
       if ($('menu').hidden) this.openMenu();
+      else if ($('menuMain').hidden) this.showPane('menuMain');
       else close();
     });
 
@@ -796,8 +822,11 @@ class Game {
       button.classList.toggle('on', selected);
       button.setAttribute('aria-pressed', String(selected));
     });
-    document.querySelectorAll<HTMLElement>('#segGrid button').forEach((b) =>
-      b.classList.toggle('on', (b.dataset.v === 'on') === this.showGrid));
+    document.querySelectorAll<HTMLElement>('#segGrid button').forEach((b) => {
+      const on = (b.dataset.v === 'on') === this.showGrid;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
     document.querySelectorAll<HTMLElement>('#paletteList .palette').forEach((b) => {
       const on = b.dataset.id === this.palette.id;
       b.classList.toggle('on', on);
@@ -855,6 +884,7 @@ class Game {
     b.textContent = btn;
     b.onclick = action;
     $('done').hidden = false;
+    b.focus({ preventScroll: true });
   }
 
   // ---------- loop ----------
