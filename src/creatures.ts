@@ -27,6 +27,33 @@ export const HEAD_PLACEMENT = {
   caterpillar: { position: [0, 0.048, 0.035], scale: [0.285, 0.25, 0.335] },
 } as const;
 
+/** Rosy cheeks, in head-rig space. They're painted into the skin through the
+ * vertex color's alpha (1 = none), which the creature shader mixes towards a
+ * fixed pink, so they look the same on every palette color and have soft edges. */
+const CHEEKS: Record<Creature, { at: [number, number, number]; r: [number, number, number] }> = {
+  snake: { at: [0.19, 0.135, 0.27], r: [0.04, 0.028, 0.055] },
+  caterpillar: { at: [0.215, 0.15, 0.2], r: [0.046, 0.032, 0.055] },
+};
+function blushAt(style: Creature, x: number, y: number, z: number) {
+  const c = CHEEKS[style];
+  const dx = (Math.abs(x) - c.at[0]) / c.r[0], dy = (y - c.at[1]) / c.r[1], dz = (z - c.at[2]) / c.r[2];
+  return Math.exp(-(dx * dx + dy * dy + dz * dz));
+}
+/** Turn RGB vertex colors into RGBA, with the cheek blush in alpha. Positions are head-local, mapped to rig space. */
+function addBlush(style: Creature, geometry: THREE.BufferGeometry, toRig: boolean) {
+  const { position, scale } = HEAD_PLACEMENT[style];
+  const p = geometry.getAttribute('position');
+  const rgb = geometry.getAttribute('color');
+  const rgba = new Float32Array(p.count * 4);
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    if (toRig) { x = x * scale[0] + position[0]; y = y * scale[1] + position[1]; z = z * scale[2] + position[2]; }
+    rgba.set([rgb.getX(i), rgb.getY(i), rgb.getZ(i), 1 - 0.8 * blushAt(style, x, y, z)], i * 4);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(rgba, 4));
+  return geometry;
+}
+
 type Mound = { at: [number, number, number]; height: number; width: number };
 /** Sculpted mounds per creature, positioned in head-rig space (so they line up
  * with the eyes and cheeks placed by faceGeometry). */
@@ -36,9 +63,9 @@ const MOUNDS: Record<Creature, Mound[]> = {
     { at: [side * 0.12, 0.29, 0.07], height: 0.12, width: 0.01 },
     { at: [side * 0.2, 0.15, 0.2], height: 0.06, width: 0.02 },
   ]),
-  // Ridged brows over the eyes and a slight bulge at the jaw hinge.
+  // Soft brow bumps over the eyes and a slight bulge at the jaw hinge.
   snake: [-1, 1].flatMap((side): Mound[] => [
-    { at: [side * 0.13, 0.25, 0.09], height: 0.18, width: 0.01 },
+    { at: [side * 0.13, 0.25, 0.09], height: 0.08, width: 0.012 },
     { at: [side * 0.23, 0.08, -0.04], height: 0.05, width: 0.03 },
   ]),
 };
@@ -113,7 +140,7 @@ function headGeometry(style: Creature) {
   geometry.setIndex(kept);
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
-  return shadeSkin(geometry);
+  return addBlush(style, shadeSkin(geometry), true);
 }
 export const caterpillarHeadGeometry = headGeometry('caterpillar');
 export const snakeHeadGeometry = headGeometry('snake');
@@ -251,6 +278,7 @@ export function skinFeatureGeometry(style: Creature, expression: Expression): TH
     rgb.set([r * shade, g * (0.12 + 0.88 * shade) * shade, b * (0.1 + 0.9 * shade) * shade], k * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+  addBlush(style, geometry, false);
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   skinFeatures.set(key, geometry);
@@ -293,37 +321,73 @@ export function faceGeometry(style: Creature, expression: Expression): THREE.Buf
     const curve = new THREE.CatmullRomCurve3(coords.map(p => new THREE.Vector3(p[0], p[1], p[2])));
     add(new THREE.TubeGeometry(curve, 12, radius, 8, false), color);
   };
-  const ink = '#1f2a26';
   // Softer warm brown for lids and brows, so no harsh black lines on the face.
   const line = '#5a3b30';
-  const iris = snake ? ['#4d6a2c', '#a4ad4c'] : ['#3a2416', '#86552f'];
+  /** A thin lens lying on a surface, flat side along `normal`, so it reads as painted on rather than stuck on. */
+  const decal = (at: THREE.Vector3, normal: THREE.Vector3, rx: number, ry: number, color: string, thick = 0.16, inset = 0.04) => {
+    const g = new THREE.SphereGeometry(1, 20, 10);
+    g.scale(rx, ry, Math.min(rx, ry) * thick);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal));
+    g.translate(at.x - normal.x * Math.min(rx, ry) * inset, at.y - normal.y * Math.min(rx, ry) * inset, at.z - normal.z * Math.min(rx, ry) * inset);
+    add(g, color);
+  };
+  /** One smooth eyeball with the iris and pupil painted on, so there are no rings or seams.
+   * The iris is dark at the top and glows warmer underneath, and the sclera is
+   * shaded under the upper lid and into the socket. */
+  const eyeball = (c: THREE.Vector3, r: number, gaze: THREE.Vector3, inward: THREE.Vector3, irisDark: string, irisLight: string) => {
+    // The sphere's pole points along the gaze, so the iris and pupil edges follow its rings and stay perfectly round.
+    const g = new THREE.SphereGeometry(1, 36, 56);
+    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), gaze);
+    g.applyQuaternion(turn);
+    const n = g.getAttribute('position');
+    const colors = new Float32Array(n.count * 3);
+    const v = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0).addScaledVector(gaze, -gaze.y).normalize();
+    const sclera = new THREE.Color('#fffaf0'), dark = new THREE.Color(irisDark), light = new THREE.Color(irisLight), pupil = new THREE.Color('#14100e');
+    const col = new THREE.Color();
+    const irisEdge = 0.78, pupilEdge = 0.47, soft = 0.035;
+    for (let i = 0; i < n.count; i++) {
+      v.fromBufferAttribute(n, i);
+      const angle = Math.acos(Math.min(1, Math.max(-1, v.dot(gaze))));
+      const below = -v.dot(up);
+      col.copy(dark).lerp(light, smooth(-0.25, 0.65, below / Math.sin(irisEdge)));
+      col.lerp(pupil, 1 - smooth(pupilEdge - soft, pupilEdge + soft, angle));
+      col.lerp(sclera, smooth(irisEdge - soft * 0.6, irisEdge + soft * 0.6, angle));
+      let k = 0.86 + 0.16 * v.y + 0.06 * v.z;
+      // Upper-lid shadow on the white, and the socket shadow.
+      const white = smooth(irisEdge - soft, irisEdge + soft, angle);
+      k -= white * 0.14 * smooth(0.1, 0.8, -below);
+      k -= 0.4 * Math.max(0, v.dot(inward));
+      colors[i * 3] = col.r * k; colors[i * 3 + 1] = col.g * k; colors[i * 3 + 2] = col.b * k;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    g.scale(r, r * 1.06, r * 0.96);
+    g.translate(c.x, c.y, c.z);
+    parts.push(g);
+    // Catch-lights: a big soft one up and out, a small one low and in. Flat on the eye's surface.
+    const outer = new THREE.Vector3(Math.sign(c.x) * 0.38, 0.5, 0).add(gaze).normalize();
+    const lower = new THREE.Vector3(-Math.sign(c.x) * 0.3, -0.42, 0).add(gaze).normalize();
+    const surf = (d: THREE.Vector3) => new THREE.Vector3(d.x * r, d.y * r * 1.06, d.z * r * 0.96).add(c);
+    decal(surf(outer), outer, r * 0.27, r * 0.22, '#ffffff', 0.25, -0.05);
+    decal(surf(lower), lower, r * 0.11, r * 0.09, '#ffffff', 0.25, -0.05);
+  };
+  const iris = snake ? ['#2f4a22', '#8fa848'] : ['#2a1a10', '#9a6436'];
   const closed = expression === 'happy' || expression === 'blink';
   for (const side of [-1, 1]) {
-    const x = side * (snake ? 0.143 : 0.145);
-    const y = snake ? 0.211 : 0.251;
+    const x = side * (snake ? 0.15 : 0.15);
+    const y = snake ? 0.208 : 0.246;
     const z = snake ? 0.155 : 0.15;
+    const r = snake ? 0.078 : 0.08;
     // Direction from the eye back into the head, for the socket shadow.
     const inward = new THREE.Vector3(-side * 0.6, -0.55, -0.6).normalize();
     if (closed) {
-      tube([[x - 0.05, y + 0.018, z + 0.025],
-        [x, y + (expression === 'happy' ? 0.046 : 0.022), z + 0.045],
-        [x + 0.05, y + 0.018, z + 0.025]], 0.011, line);
+      tube([[x - 0.052, y + 0.018, z + 0.03],
+        [x, y + (expression === 'happy' ? 0.05 : 0.022), z + 0.05],
+        [x + 0.052, y + 0.018, z + 0.03]], 0.0105, line);
     } else {
-      // Sclera, slightly sunk into the head, shaded towards the socket.
-      oval(x, y - 0.006, z, 0.068, 0.062, 0.074, '#fff6e4', 14, 0.42, inward);
-      // Colored iris with a darker pupil and two catch-lights.
-      // Big round iris with a darker outer ring and a lighter centre, then a round pupil.
-      const irisR = [0.045, 0.034, 0.047];
-      oval(x, y + 0.038, z + 0.036, irisR[0], irisR[1], irisR[2], iris[0], 14);
-      oval(x, y + 0.041, z + 0.04, irisR[0] * 0.8, irisR[1] * 0.8, irisR[2] * 0.85, iris[1], 14);
-      oval(x, y + 0.047, z + 0.046, 0.024, 0.022, 0.04, ink, 12);
-      // Catch-lights sit on the iris surface, up and slightly towards the face's centre.
-      const glint = (dx: number, dy: number, dz: number, r: number) => {
-        const d = new THREE.Vector3(dx * -side, dy, dz).normalize();
-        oval(x + irisR[0] * d.x, y + 0.038 + irisR[1] * d.y, z + 0.036 + irisR[2] * d.z, r, r * 0.8, r * 0.6, '#ffffff', 6);
-      };
-      glint(0.35, 0.8, 0.5, 0.013);
-      glint(-0.2, 0.55, 0.8, 0.006);
+      // Looking up at the player, very slightly towards each other: friendly, not staring.
+      const gaze = new THREE.Vector3(-side * 0.12, 0.6, 0.8).normalize();
+      eyeball(new THREE.Vector3(x, y, z), r, gaze, inward, iris[0], iris[1]);
     }
     if (expression === 'worried') {
       tube([[x - 0.036, y + 0.05, z - 0.05],
@@ -331,8 +395,7 @@ export function faceGeometry(style: Creature, expression: Expression): THREE.Buf
         [x + 0.036, y + 0.047, z - 0.05]], 0.009, line);
     }
     if (!snake) {
-      // Small integrated blush and two curved feelers with rounded ends.
-      oval(side * 0.232, 0.16, 0.185, 0.034, 0.018, 0.035, '#d99686', 10);
+      // Two curved feelers with rounded ends.
       tube([[side * 0.115, 0.218, -0.105], [side * 0.15, 0.335, -0.10],
         [side * 0.176, 0.394, -0.065]], 0.022, '#7f9070');
       oval(side * 0.176, 0.394, -0.065, 0.039, 0.039, 0.039, '#dcc893', 12);

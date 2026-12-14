@@ -43,6 +43,14 @@ export function setEdgeShade(mat: THREE.MeshPhysicalMaterial, strength: number) 
   mat.userData.edgeShade = strength;
   mat.onBeforeCompile = strength > 0 ? (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `
+      #ifdef USE_COLOR_ALPHA
+        // Cheek blush is carried in the vertex color's alpha (1 = none): mix towards a
+        // fixed rosy pink, so it reads the same on every palette color.
+        float blush = 1.0 - vColor.a;
+        float skinValue = max(vColor.r, max(vColor.g, vColor.b));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.5, 0.47) * skinValue, blush);
+        diffuseColor.a = opacity;
+      #endif
       float edgeFacing = abs(dot(normal, normalize(vViewPosition)));
       diffuseColor.rgb *= mix(${(1 - strength).toFixed(3)}, 1.0, smoothstep(0.0, 0.75, edgeFacing));
       #include <lights_physical_fragment>
