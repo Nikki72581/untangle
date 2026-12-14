@@ -135,6 +135,10 @@ class Game {
     // Save when switching away or closing, so the camera angle is kept too.
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
     addEventListener('pagehide', () => this.save());
+    // Refresh an already-open daily menu across midnight without interrupting play.
+    window.setInterval(() => {
+      if (this.mode === 'daily' && !this.over && !$('menu').hidden && !$('menuMain').hidden && this.dailyDay !== dailyDate()) this.openMenu();
+    }, 15000);
     this.renderer.setAnimationLoop(() => this.tick());
   }
 
@@ -190,7 +194,8 @@ class Game {
   }
 
   private switchMode(mode: PlayMode) {
-    if (this.over || this.mode === mode) return;
+    if (this.over) return;
+    if (this.mode === mode) { if (mode === 'daily') this.openMenu(); return; }
     this.save();
     this.mode = mode;
     store.write(MODE_KEY, mode);
@@ -601,6 +606,8 @@ class Game {
 
     $('menuBtn').addEventListener('click', () => this.openMenu());
     $('mContinue').addEventListener('click', () => {
+      if (this.mode === 'daily' && this.dailyDay !== dailyDate()) this.openMenu();
+      if (this.dailyComplete()) return;
       close();
       if (!this.guideSeen && !this.guideStep && this.level.number === 1 && this.history.length === 0) this.startGuide();
     });
