@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
-import { HEAD_PLACEMENT, creatureRadius, creatureThickness, faceGeometry, skinFeatureGeometry, caterpillarHeadGeometry, snakeHeadGeometry, shadeSkin, skinTone } from './creatures';
-import type { PieceStyle, Expression } from './creatures';
+import { HEAD_PLACEMENT, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, FACE_TARGETS, caterpillarHeadGeometry, snakeHeadGeometry, shadeSkin, skinTone } from './creatures';
+import type { PieceStyle, FaceActivity } from './creatures';
 import { PIECE_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
 const LIFT = 0.07; // how far the arrow's centre line sits above the cube face
@@ -107,9 +107,6 @@ export class ArrowView {
   private head: THREE.Mesh;
   private headRig = new THREE.Group();
   private face: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial> | null = null;
-  /** Lips, nostril rims and nose, drawn in the piece's own skin material. */
-  private features: THREE.Mesh | null = null;
-  private expression: Expression | null = null;
   private style: PieceStyle = 'classic';
   private faceClock = 0;
   private mat: THREE.MeshPhysicalMaterial;
@@ -134,7 +131,7 @@ export class ArrowView {
     this.headRig.scale.setScalar(PIECE_SCALE);
     this.headRig.add(this.head);
     this.group.add(this.body, this.tail, this.headRig);
-    this.faceClock = (def.id * 1.61803398875) % 5;
+    this.faceClock = 0;
     if (style === 'classic') this.layout();
     else this.setStyle(style);
   }
@@ -273,10 +270,9 @@ export class ArrowView {
   setStyle(style: PieceStyle) {
     if (style === this.style) return;
     this.style = style;
-    this.expression = null;
     const creature = style !== 'classic';
     // More samples only for the sculpted creatures; Classic remains unchanged.
-    this.rings = creature ? 12 : RING;
+    this.rings = creature ? 16 : RING;
     this.spacing = creature ? 0.055 : SPACING;
     this.count = Math.ceil(this.bodyLen / this.spacing) + 1;
     this.body.geometry.dispose();
@@ -294,10 +290,6 @@ export class ArrowView {
         this.face.material.dispose();
         this.face = null;
       }
-      if (this.features) {
-        this.headRig.remove(this.features);
-        this.features = null;
-      }
     } else {
       this.head.geometry = style === 'snake' ? snakeHeadGeometry : caterpillarHeadGeometry;
       const place = HEAD_PLACEMENT[style];
@@ -308,15 +300,12 @@ export class ArrowView {
         // Glossy, like wet eyes: the clear coat gives the eyes and mouth a crisp highlight.
         const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12, transparent: true });
         setEdgeShade(material, 0.2);
-        this.face = new THREE.Mesh(faceGeometry(style, 'calm'), material);
+        this.face = new THREE.Mesh(animatedFaceGeometry(style), material);
         this.face.userData.arrowId = this.def.id;
         this.headRig.add(this.face);
       }
-      if (!this.features) {
-        this.features = new THREE.Mesh(skinFeatureGeometry(style, 'calm'), this.mat);
-        this.features.userData.arrowId = this.def.id;
-        this.headRig.add(this.features);
-      }
+      this.face.geometry = animatedFaceGeometry(style);
+      this.face.updateMorphTargets();
       this.updateFace(0, false);
     }
     this.layout();
@@ -324,12 +313,20 @@ export class ArrowView {
 
   private updateFace(dt: number, animate: boolean) {
     if (!this.face || this.style === 'classic') return;
-    if (animate) this.faceClock = (this.faceClock + dt) % (4.8 + (this.def.id % 7) * 0.21);
-    const expression: Expression = this.state === 'exiting' ? 'happy' : this.state === 'bump' || this.flashT > 0 ? 'worried' : animate && this.faceClock < 0.14 ? 'blink' : 'calm';
-    if (this.expression !== expression) {
-      this.face.geometry = faceGeometry(this.style, expression);
-      if (this.features) this.features.geometry = skinFeatureGeometry(this.style, expression);
-      this.expression = expression;
+    if (animate) this.faceClock += Math.max(0, dt);
+    const activity: FaceActivity = this.state === 'exiting' ? 'exiting'
+      : this.state === 'bump' || this.flashT > 0 ? 'bump'
+      : this.glowT > 0 ? 'hint' : 'idle';
+    const weights = faceWeights(this.faceClock, this.def.id, activity, animate);
+    const influences = this.face.morphTargetInfluences;
+    if (influences) {
+      // Smooth reactions to input, with a faster eyelid response. Snap when
+      // reduced motion is enabled or a piece is being reset/restyled.
+      for (let i = 0; i < FACE_TARGETS.length; i++) {
+        const target = FACE_TARGETS[i];
+        const blend = animate ? 1 - Math.exp(-dt * (target === 'blink' ? 38 : 18)) : 1;
+        influences[i] = THREE.MathUtils.lerp(influences[i], weights[target], blend);
+      }
     }
     this.face.material.opacity = this.mat.opacity;
   }
@@ -460,15 +457,15 @@ export class ArrowView {
  * wraps over the back, so the pattern bends with the body and shows its roundness. */
 function snakeDetail(s: number, ring: number, cx: number, cy: number) {
   const top = Math.max(0, cy);
-  const scales = 0.06 * Math.cos(s * Math.PI * 2 / 0.17 + (ring % 2) * Math.PI) * top;
+  const scales = 0.035 * Math.cos(s * Math.PI * 2 / 0.17 + (ring % 2) * Math.PI) * top;
   const saddle = Math.pow(0.5 + 0.5 * Math.cos(s * Math.PI * 2 / 0.46), 3) * Math.pow(top, 1.5);
   const flank = Math.pow(Math.abs(cx), 4) * 0.05; // lighter side stripe
-  return scales - 0.16 * saddle + flank;
+  return scales - 0.10 * saddle + flank + 0.08 * Math.pow(Math.max(0, -cy), 0.8);
 }
 
 /** Caterpillar: deep creases between lobes and a light crest on top of each lobe. */
 function caterpillarDetail(s: number, cy: number) {
   const fold = 0.5 - 0.5 * Math.cos(s * Math.PI * 2 / 0.42); // 0 on a lobe, 1 in a crease
   const crest = (1 - fold) * Math.pow(Math.max(0, cy), 2);
-  return -0.17 * Math.pow(fold, 1.6) + 0.06 * crest;
+  return -0.105 * Math.pow(fold, 1.6) + 0.085 * crest;
 }
