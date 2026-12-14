@@ -1,0 +1,39 @@
+import type { MaterialId } from './board';
+import type { PieceStyle } from './creatures';
+
+/**
+ * A theme bundles everything about the game's look into one choice: the
+ * puzzle pieces, the cube's surface, the backdrop behind the cube and the
+ * default arrow colours. Light/dark appearance is chosen separately and
+ * applies on top of any theme.
+ */
+export type LookId = 'classic' | 'garden' | 'candy' | 'cabin' | 'winter' | 'zen';
+
+export interface Look {
+  id: LookId;
+  name: string;
+  description: string;
+  pieces: PieceStyle;
+  surface: MaterialId;
+  /** Palette id used when Arrow colors is set to "Match theme". */
+  palette: string;
+}
+
+export const LOOKS: Look[] = [
+  { id: 'classic', name: 'Classic Paper', description: 'Clean arrows on warm paper', pieces: 'classic', surface: 'paper', palette: 'classic' },
+  { id: 'garden', name: 'Caterpillar Garden', description: 'Caterpillars on a leafy hedge', pieces: 'caterpillar', surface: 'garden', palette: 'garden' },
+  { id: 'candy', name: 'Candy Shop', description: 'Striped candy on pink icing', pieces: 'candy', surface: 'icing', palette: 'candy' },
+  { id: 'cabin', name: 'Woodland Cabin', description: 'Autumn arrows on warm wood', pieces: 'classic', surface: 'wood', palette: 'autumn' },
+  { id: 'winter', name: 'Winter Frost', description: 'Cool arrows on frosted glass', pieces: 'classic', surface: 'frost', palette: 'night' },
+  { id: 'zen', name: 'Zen Stone', description: 'River tones on soft stone', pieces: 'classic', surface: 'stone', palette: 'river' },
+];
+
+export const lookById = (id: string | null) => LOOKS.find(l => l.id === id) ?? LOOKS[0];
+
+/** Map the old separate "Puzzle pieces" and "Cube material" settings to the
+ * closest theme, so returning players keep roughly the look they chose. */
+export function lookFromLegacy(material: string | null, pieces: string | null): Look {
+  if (pieces === 'caterpillar' || pieces === 'snake' || material === 'garden') return lookById('garden');
+  const bySurface: Record<string, LookId> = { wood: 'cabin', frost: 'winter', stone: 'zen' };
+  return lookById(material ? bySurface[material] ?? 'classic' : 'classic');
+}

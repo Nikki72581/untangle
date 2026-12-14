@@ -1,15 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export type PieceStyle = 'classic' | 'caterpillar' | 'snake';
-export const PIECE_STYLES: { id: PieceStyle; name: string; description: string }[] = [
-  { id: 'classic', name: 'Classic arrows', description: 'Clean and familiar' },
-  { id: 'caterpillar', name: 'Caterpillars', description: 'Plump segments and little feelers' },
-  { id: 'snake', name: 'Little snakes', description: 'Sculpted heads and subtle scales' },
-];
-export const pieceStyleById = (id: string | null): PieceStyle => PIECE_STYLES.find(s => s.id === id)?.id ?? 'classic';
+/** How the puzzle pieces are drawn. Chosen by the theme (src/themes.ts).
+ * Classic: flat arrows. Caterpillar: sculpted creatures with faces.
+ * Candy: round, glossy candy ropes with spiral stripes and a chunky arrow tip. */
+export type PieceStyle = 'classic' | 'caterpillar' | 'candy';
 export type Expression = 'calm' | 'blink' | 'worried' | 'happy' | 'curious' | 'sleepy';
-type Creature = Exclude<PieceStyle, 'classic'>;
+type Creature = 'caterpillar';
+export const hasFace = (style: PieceStyle): style is Creature => style === 'caterpillar';
 
 /** Multiply the chosen palette color with dorsal/ventral shading. The darker
  * underside stands in for ambient occlusion against the cube, which the scene's
@@ -23,7 +21,6 @@ export function skinTone(up: number, detail = 0): [number, number, number] {
 
 /** Where each creature's head sits on the head rig (+Z forward, +Y away from the cube). */
 export const HEAD_PLACEMENT = {
-  snake: { position: [0, 0.048, 0.035], scale: [0.325, 0.265, 0.35] },
   caterpillar: { position: [0, 0.048, 0.035], scale: [0.325, 0.29, 0.325] },
 } as const;
 
@@ -35,10 +32,6 @@ const MOUNDS: Record<Creature, Mound[]> = {
   caterpillar: [-1, 1].flatMap((side): Mound[] => [
     { at: [side * 0.18, 0.18, 0.22], height: 0.105, width: 0.075 },
     { at: [side * 0.11, 0.27, 0.10], height: 0.035, width: 0.08 },
-  ]),
-  snake: [-1, 1].flatMap((side): Mound[] => [
-    { at: [side * 0.19, 0.16, 0.23], height: 0.095, width: 0.08 },
-    { at: [side * 0.12, 0.26, 0.10], height: 0.03, width: 0.09 },
   ]),
 };
 const moundDirections = new Map<Creature, { dir: THREE.Vector3; height: number; width: number }[]>();
@@ -61,14 +54,7 @@ function headSurface(style: Creature, dir: THREE.Vector3, out = new THREE.Vector
   out.copy(dir).normalize();
   let bump = 0;
   for (const c of mounds(style)) bump += c.height * Math.exp(-(1 - out.dot(c.dir)) / c.width);
-  out.multiplyScalar(1 + bump);
-  if (style === 'snake') {
-    // Broad jaw behind the eyes, narrowed neck and a defined rounded snout.
-    const z = out.z;
-    out.x *= 1 - Math.max(0, z) * 0.10 - Math.max(0, -z) * 0.12;
-    out.y *= 1 - Math.max(0, z) * 0.08;
-  }
-  return out;
+  return out.multiplyScalar(1 + bump);
 }
 
 /** Fill local geometry with palette-relative color, rather than replacing the palette. */
@@ -95,21 +81,26 @@ function headGeometry(style: Creature) {
   return shadeSkin(geometry);
 }
 export const caterpillarHeadGeometry = headGeometry('caterpillar');
-export const snakeHeadGeometry = headGeometry('snake');
 
 /** All dimensions remain within the existing scaled piece footprint. */
-export function creatureRadius(style: PieceStyle, s: number, length: number) {
+export function creatureRadius(style: PieceStyle, s: number) {
   if (style === 'classic') return 0.16;
-  const t = Math.min(1, Math.max(0, s) / (style === 'snake' ? Math.min(1.4, length * 0.72) : 0.24));
+  if (style === 'candy') return CANDY_RADIUS;
+  const t = Math.min(1, Math.max(0, s) / 0.24);
   const ease = t * t * (3 - 2 * t);
-  if (style === 'snake') {
-    const neck = Math.max(0, 1 - (length - s) / 0.38);
-    return 0.213 * (0.19 + 0.81 * ease) * (1 - 0.12 * neck);
-  }
   const segment = Math.pow(0.5 + 0.5 * Math.cos(s * Math.PI * 2 / 0.42), 0.65);
   return (0.174 + 0.061 * segment) * (0.64 + 0.36 * ease);
 }
-export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : style === 'snake' ? 0.91 : 1;
+export const CANDY_RADIUS = 0.15;
+export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : style === 'candy' ? 0.82 : 1;
+
+/** Candy rope stripes: 0 on the base colour, 1 on a cream stripe. The stripes
+ * spiral around the rope, softened at their edges so they don't alias. */
+export function candyStripe(s: number, ring: number, rings: number) {
+  const phase = s / 0.2 + ring / rings;
+  const f = phase - Math.floor(phase);
+  return ease((0.5 - Math.abs(f - 0.5) - 0.22) / 0.06);
+}
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
@@ -173,7 +164,6 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
   const key = style + ':' + pose;
   const cached = faces.get(key);
   if (cached) return cached;
-  const snake = style === 'snake';
   const parts: THREE.BufferGeometry[] = [];
   const add = (g: THREE.BufferGeometry, color: string, tint?: (i: number) => THREE.Color) => {
     const c = new THREE.Color(color);
@@ -213,7 +203,7 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
     const tilt = side * (pose === 'worried' ? -0.15 : pose === 'happy' ? 0.08 : pose === 'curious' ? 0.05 : 0);
     right.applyAxisAngle(normal, tilt); up.applyAxisAngle(normal, tilt);
     const center = surface(style, side * 0.45, 0.94, 0.66, -0.012);
-    const rx = snake ? 0.103 : 0.105, ry = 0.115, rz = 0.048;
+    const rx = 0.105, ry = 0.115, rz = 0.048;
     const sink = blink ? -0.045 : 0;
     const depthScale = blink ? 0.12 : 1;
     const at = (x: number, y: number, z: number) => center.clone().addScaledVector(right, x)
@@ -236,8 +226,8 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
     const segments = 32, rings = 12, capRadius = 0.77;
     const pos: number[] = [], idx: number[] = [], colors: THREE.Color[] = [];
     const pupil = new THREE.Color('#322525');
-    const iris = new THREE.Color(snake ? '#817246' : '#9a6745');
-    const rim = new THREE.Color(snake ? '#645536' : '#765039');
+    const iris = new THREE.Color('#9a6745');
+    const rim = new THREE.Color('#765039');
     for (let j = 0; j <= rings; j++) {
       const r = j / rings;
       for (let i = 0; i <= segments; i++) {
@@ -267,13 +257,10 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
     tube([lidAt(-0.068, 0), lidAt(0, 0.014), lidAt(0.068, 0)], 0.005, lid);
 
     // A restrained blush, positioned lower and farther from the eyes.
-    if (!snake) {
-      oval(surface(style, side * 0.78, 0.47, 1, -0.002), vec(0.029, 0.016, 0.008),
-        '#e4a394', vec(side * 0.58, 0.42, 0.69).normalize(), 8);
-    }
-    if (snake) {
-      oval(surface(style, side * 0.16, 0.72, 1, 0.003), vec(0.008, 0.006, 0.004), '#927258', vec(side * 0.15, 0.52, 0.84).normalize(), 6);
-    } else {
+    oval(surface(style, side * 0.78, 0.47, 1, -0.002), vec(0.029, 0.016, 0.008),
+      '#e4a394', vec(side * 0.58, 0.42, 0.69).normalize(), 8);
+    {
+      // Little feelers with soft round tips.
       const sway = pose === 'curious' ? side * 0.018 : pose === 'sleepy' ? -side * 0.012 : 0;
       const base = surface(style, side * 0.38, 1, -0.48, -0.016);
       const tip = vec(side * 0.171 + sway, 0.412, -0.092);
@@ -281,9 +268,7 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
       oval(tip, vec(0.038, 0.043, 0.038), '#e6c88a');
     }
   }
-  if (!snake) {
-    oval(surface(style, 0, 0.78, 1, 0.008), vec(0.025, 0.022, 0.018), '#e4ba8e', vec(0, 0.52, 0.85).normalize());
-  }
+  oval(surface(style, 0, 0.78, 1, 0.008), vec(0.025, 0.022, 0.018), '#e4ba8e', vec(0, 0.52, 0.85).normalize());
 
   // Mouth is a curved surface patch fitted to the sculpted head. Identical
   // vertex layout for smile, gasp, grin and sleepy little pout.

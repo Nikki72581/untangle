@@ -3,13 +3,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { Hedge } from './hedge';
 
 export type Theme = 'light' | 'dark';
-export type MaterialId = 'paper' | 'garden' | 'wood' | 'stone' | 'frost';
-export const MATERIALS: { id: MaterialId; name: string }[] = [
-  { id: 'paper', name: 'Classic paper' }, { id: 'garden', name: 'Garden hedge' },
-  { id: 'wood', name: 'Warm wood' }, { id: 'stone', name: 'Soft stone' },
-  { id: 'frost', name: 'Frosted glass' },
-];
-export const materialById = (id: string | null) => MATERIALS.find(m => m.id === id) ?? MATERIALS[0];
+/** Cube surfaces. Each theme (src/themes.ts) picks one. */
+export type MaterialId = 'paper' | 'garden' | 'wood' | 'stone' | 'frost' | 'icing';
 
 // Matches Sandfall's paper tones (frame / line / yard dot) in each theme.
 const PALETTE = {
@@ -22,6 +17,12 @@ const SURFACES = {
   wood: { light: ['#e3c8a6', '#b88f65', '#cba67e', '#f5dfbe'], dark: ['#69503b', '#493829', '#93714e', '#b09372'], roughness: 0.82 },
   stone: { light: ['#d5d5cf', '#a2a59d', '#bcc0b6', '#f4f2e9'], dark: ['#535b5c', '#333e40', '#78817f', '#a0aaa5'], roughness: 0.94 },
   frost: { light: ['#d7e9e8', '#a7c8cf', '#c3dfe0', '#f6ffff'], dark: ['#435c65', '#2d424c', '#69878e', '#a8c7c7'], roughness: 0.48 },
+  icing: { light: ['#f9dde5', '#efc2cf', '#fbe9ee', '#fff7f9'], dark: ['#5a3f4b', '#47313b', '#6c4d5a', '#82606e'], roughness: 0.7 },
+};
+// Sprinkles on the icing; muted a little in the dark theme.
+const SPRINKLES = {
+  light: ['#f5a3b8', '#9fd3ea', '#f7cf7a', '#b9a3e3', '#9bd6b8', '#ffffff'],
+  dark: ['#b56b80', '#6c9cb1', '#b8975a', '#8a77ad', '#6f9e88', '#cdbfc4'],
 };
 
 // Procedural, opaque surface textures. Garden also adds a separate leaf mesh.
@@ -57,6 +58,22 @@ function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, i
       g.lineWidth = Math.max(0.8, rand() * size * 0.004);
       g.beginPath(); g.moveTo(0, y);
       g.bezierCurveTo(size * .25, y + a, size * .7, y - a, size, y + a * .4); g.stroke();
+    }
+  } else if (id === 'icing') {
+    // A soft swirl of lighter icing, then scattered rounded sprinkles.
+    for (let i = 0; i < 60; i++) {
+      const x = rand() * size, y = rand() * size, r = size * (0.03 + rand() * 0.06);
+      g.fillStyle = rand() < 0.5 ? light : mid; g.globalAlpha = 0.35;
+      g.beginPath(); g.ellipse(x, y, r, r * 0.6, rand() * Math.PI, 0, Math.PI * 2); g.fill();
+    }
+    const count = Math.min(2400, Math.max(260, N * N * 10));
+    const len = size / N * 0.16, width = Math.max(1.5, size / N * 0.055);
+    g.lineCap = 'round'; g.lineWidth = width; g.globalAlpha = theme === 'light' ? 0.9 : 0.75;
+    for (let i = 0; i < count; i++) {
+      const x = rand() * size, y = rand() * size, a = rand() * Math.PI;
+      g.strokeStyle = SPRINKLES[theme][Math.floor(rand() * SPRINKLES[theme].length)];
+      g.beginPath(); g.moveTo(x - Math.cos(a) * len / 2, y - Math.sin(a) * len / 2);
+      g.lineTo(x + Math.cos(a) * len / 2, y + Math.sin(a) * len / 2); g.stroke();
     }
   } else {
     const count = id === 'stone' ? 850 : 420;

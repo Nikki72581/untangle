@@ -25,6 +25,9 @@
         if (t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.documentElement.dataset.theme = 'dark';
         }
+        // The theme's scenery (e.g. leaves behind the caterpillars), also before first paint.
+        var look = localStorage.getItem('untangle.look');
+        if (look) document.documentElement.dataset.look = look;
       } catch (e) {}
     </script>
   </head>
@@ -145,7 +148,11 @@
             <span class="pane-bar-spacer" aria-hidden="true"></span>
           </div>
 
-          <h3 class="setting-group">Look</h3>
+          <h3 class="setting-group">Theme</h3>
+          <div class="look-list" id="lookList" role="radiogroup" aria-label="Theme"></div>
+          <p class="setting-note">Each theme changes the pieces, the cube and the scenery. Every theme uses the same puzzles, and you can switch at any time, even mid-level.</p>
+
+          <h3 class="setting-group">Display</h3>
           <div class="setting">
             <span class="setting-label" id="lblTheme">Appearance</span>
             <div class="seg" id="segTheme" role="group" aria-labelledby="lblTheme">
@@ -160,18 +167,9 @@
             </div>
           </div>
           <div class="setting stacked">
-            <span class="setting-label" id="lblPieces">Puzzle pieces</span>
-            <div class="piece-list" id="pieceList" role="group" aria-labelledby="lblPieces"></div>
-            <p class="setting-note">Every style uses the same puzzles. The creatures pair well with the Garden hedge.</p>
-          </div>
-          <div class="setting stacked">
-            <span class="setting-label" id="lblMaterial">Cube material</span>
-            <div class="palettes material-list" id="materialList" role="group" aria-labelledby="lblMaterial"></div>
-          </div>
-          <div class="setting stacked">
-            <span class="setting-label" id="lblColors">Arrow colors</span>
+            <span class="setting-label" id="lblColors">Piece colors</span>
             <div class="palettes" id="paletteList" role="radiogroup" aria-labelledby="lblColors"></div>
-            <p class="setting-note">High Contrast stays distinct for colorblind players.</p>
+            <p class="setting-note">Match theme uses each theme's own colors. High Contrast stays distinct for colorblind players.</p>
           </div>
 
           <h3 class="setting-group">Feedback</h3>
