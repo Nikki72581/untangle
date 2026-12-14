@@ -26,6 +26,8 @@
           document.documentElement.dataset.theme = 'dark';
         }
         // The theme's scenery (e.g. leaves behind the caterpillars), also before first paint.
+        // Larger text, also before first paint so the layout doesn't jump.
+        if (localStorage.getItem('untangle.text') === 'large') document.documentElement.dataset.text = 'large';
         var look = localStorage.getItem('untangle.look');
         if (look) document.documentElement.dataset.look = look;
       } catch (e) {}
@@ -61,7 +63,7 @@
       <div class="progress">
         <div class="bar" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="bar-fill" id="barFill"></div></div>
         <span id="pct">0%</span>
-        <span class="hearts" id="hearts" aria-label="Hearts left"></span>
+        <span class="hearts" id="hearts" role="img" aria-label="Hearts left"></span>
       </div>
 
       <aside class="guide" id="guide" hidden aria-live="polite">
@@ -160,6 +162,13 @@
             </div>
           </div>
           <p class="setting-note">Auto follows your device's light or dark setting.</p>
+          <div class="setting">
+            <span class="setting-label" id="lblText">Text size</span>
+            <div class="seg" id="segText" role="group" aria-labelledby="lblText">
+              <button type="button" data-v="standard" aria-pressed="true">STANDARD</button><button type="button" data-v="large" aria-pressed="false">LARGE</button>
+            </div>
+          </div>
+          <p class="setting-note">Large makes labels, notes and buttons easier to read.</p>
           <div class="setting">
             <span class="setting-label" id="lblGrid">Grid on cube</span>
             <div class="seg" id="segGrid" role="group" aria-labelledby="lblGrid">

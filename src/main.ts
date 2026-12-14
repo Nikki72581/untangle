@@ -35,6 +35,7 @@ const LEGACY_PIECE_STYLE_KEY = 'untangle.pieceStyle';
 const SOUND_KEY = 'untangle.sound';
 const HAPTICS_KEY = 'untangle.haptics';
 const EFFECTS_KEY = 'untangle.effects';
+const TEXT_KEY = 'untangle.text';
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard', 'expert', 'extreme'];
 const practiceDifficulty = (value: string | null): Difficulty => DIFFICULTIES.find(d => d === value) ?? 'easy';
 const HINT_TEXT = 'DRAG TO TURN · TAP A PIECE · IT SLIDES WHERE IT FACES';
@@ -739,6 +740,16 @@ class Game {
         this.updateSettings();
       }));
 
+    // Text size: Large bumps the small caps labels and notes for easier reading.
+    document.querySelectorAll<HTMLElement>('#segText button').forEach((b) =>
+      b.addEventListener('click', () => {
+        const large = b.dataset.v === 'large';
+        store.write(TEXT_KEY, large ? 'large' : 'standard');
+        if (large) document.documentElement.dataset.text = 'large';
+        else delete document.documentElement.dataset.text;
+        this.updateSettings();
+      }));
+
     for (const [id, handler] of [
       ['segSound', (on: boolean) => { this.feedback.setSound(on); store.write(SOUND_KEY, on ? 'on' : 'off'); if (on) this.feedback.play('hint', true); }],
       // Turning haptics on gives a sample tap, like the sound preview.
@@ -836,6 +847,12 @@ class Game {
       button.classList.toggle('on', selected);
       button.setAttribute('aria-checked', String(selected));
     });
+    const large = document.documentElement.dataset.text === 'large';
+    document.querySelectorAll<HTMLElement>('#segText button').forEach((b) => {
+      const on = (b.dataset.v === 'large') === large;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
     document.querySelectorAll<HTMLElement>('#segGrid button').forEach((b) => {
       const on = (b.dataset.v === 'on') === this.showGrid;
       b.classList.toggle('on', on);
@@ -886,7 +903,8 @@ class Game {
     h.classList.toggle('flash', flash);
     clearTimeout(this.hintTimer);
     if (flash && !this.over) {
-      this.hintTimer = window.setTimeout(() => this.setHint(HINT_TEXT), 1600);
+      // Long enough to read at a relaxed pace.
+      this.hintTimer = window.setTimeout(() => this.setHint(HINT_TEXT), 2800);
     }
   }
 
