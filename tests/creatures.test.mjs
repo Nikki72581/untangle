@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { creatureRadius, creatureThickness, skinTone, faceGeometry, skinFeatureGeometry, snakeHeadGeometry, caterpillarHeadGeometry } from '../src/creatures.ts';
+import { creatureRadius, creatureThickness, skinTone, faceGeometry, animatedFaceGeometry, FACE_TARGETS, faceWeights, snakeHeadGeometry, caterpillarHeadGeometry } from '../src/creatures.ts';
 
 test('sculpted profiles are dimensional, tapered, and inside the cell', () => {
   assert.equal(creatureThickness('classic'), 0.2);
@@ -30,17 +30,53 @@ test('shared expression geometries have finite positions, normals and vertex col
   validate(snakeHeadGeometry);
   validate(caterpillarHeadGeometry);
   for (const style of ['snake', 'caterpillar']) {
-    for (const expression of ['calm', 'blink', 'worried', 'happy']) {
+    for (const expression of ['calm', 'blink', 'worried', 'happy', 'curious', 'sleepy']) {
       const geometry = faceGeometry(style, expression);
       validate(geometry);
       assert.equal(geometry, faceGeometry(style, expression));
       assert.ok(geometry.boundingSphere.radius < 0.6);
-      // Carved snout: skin shading only (palette color comes from the material).
-      const skin = skinFeatureGeometry(style, expression);
-      validate(skin);
-      assert.equal(skin, skinFeatureGeometry(style, expression));
-      assert.ok(skin.boundingSphere.radius < 0.6);
-      assert.ok(skin.getAttribute('color').array.every(c => c > 0 && c <= 1.2));
     }
+  }
+});
+
+test('shared morph targets match the base topology and really move the face', () => {
+  for (const style of ['snake', 'caterpillar']) {
+    const g = animatedFaceGeometry(style);
+    assert.equal(g, animatedFaceGeometry(style));
+    const base = g.getAttribute('position');
+    for (const attr of ['position', 'normal']) {
+      assert.equal(g.morphAttributes[attr].length, FACE_TARGETS.length);
+      for (const target of g.morphAttributes[attr]) {
+        assert.equal(target.count, base.count);
+        assert.ok(target.array.every(Number.isFinite));
+      }
+    }
+    for (const target of g.morphAttributes.position) {
+      assert.ok(target.array.some((v, i) => Math.abs(v - base.array[i]) > 0.001));
+    }
+    assert.ok(g.boundingSphere.radius < 0.7);
+  }
+});
+
+test('idle animation has staggered gaze, gentle moods, and natural blinks', () => {
+  const seen = new Set();
+  for (let t = 0; t < 20; t += 0.01) {
+    const w = faceWeights(t, 5, 'idle', true);
+    for (const key of FACE_TARGETS) {
+      assert.ok(Number.isFinite(w[key]) && w[key] >= 0 && w[key] <= 1);
+      if (w[key] > 0.2) seen.add(key);
+    }
+    assert.ok(w.happy + w.worried + w.curious + w.sleepy + w.blink <= 1.00001);
+    assert.equal(w.left * w.right, 0);
+    assert.equal(w.up * w.down, 0);
+  }
+  for (const key of ['happy', 'curious', 'sleepy', 'blink', 'left', 'right', 'up', 'down']) assert.ok(seen.has(key), key);
+  assert.notDeepEqual(faceWeights(3.1, 1, 'idle', true), faceWeights(3.1, 2, 'idle', true));
+});
+
+test('reduced motion suppresses idle animation but preserves gameplay expressions', () => {
+  for (const [activity, mood] of [['idle', null], ['bump', 'worried'], ['exiting', 'happy'], ['hint', 'curious']]) {
+    const w = faceWeights(4.2, 7, activity, false);
+    for (const key of FACE_TARGETS) assert.equal(w[key], key === mood ? 1 : 0);
   }
 });
