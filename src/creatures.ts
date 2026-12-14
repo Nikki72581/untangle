@@ -161,7 +161,7 @@ function surface(style: Creature, x: number, y: number, z = 1, lift = 0) {
   const { position, scale } = HEAD_PLACEMENT[style];
   const d = vec(x, y, z).normalize();
   const p = headSurface(style, d);
-  return p.multiply(vec(...scale)).add(vec(...position)).addScaledVector(
+  return p.multiply(vec(scale[0], scale[1], scale[2])).add(vec(position[0], position[1], position[2])).addScaledVector(
     vec(d.x / scale[0], d.y / scale[1], d.z / scale[2]).normalize(), lift);
 }
 
@@ -213,9 +213,10 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
     const eyeOval = (x: number, y: number, z: number, sx: number, sy: number, sz: number, color: string, detail = 10) => {
       // Apply the local frame, preserving the vertical axis even on side faces.
       const g = new THREE.SphereGeometry(1, detail * 2, detail);
-      g.scale(sx, sy * close, sz);
+      const depthScale = pose === 'blink' ? 0.15 : 1;
+      g.scale(sx, sy * close, sz * depthScale);
       g.applyMatrix4(new THREE.Matrix4().makeBasis(right, up, normal));
-      const p = at(x, y * close, z); g.translate(p.x, p.y, p.z);
+      const p = at(x, y * close, z * depthScale); g.translate(p.x, p.y, p.z);
       add(g, color);
     };
     // Warm sclera, colored iris, oversized pupils and paired specular glints.
