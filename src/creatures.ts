@@ -23,23 +23,22 @@ export function skinTone(up: number, detail = 0): [number, number, number] {
 
 /** Where each creature's head sits on the head rig (+Z forward, +Y away from the cube). */
 export const HEAD_PLACEMENT = {
-  snake: { position: [0, 0.048, 0.035], scale: [0.31, 0.255, 0.365] },
-  caterpillar: { position: [0, 0.048, 0.035], scale: [0.315, 0.285, 0.325] },
+  snake: { position: [0, 0.048, 0.035], scale: [0.325, 0.265, 0.35] },
+  caterpillar: { position: [0, 0.048, 0.035], scale: [0.325, 0.29, 0.325] },
 } as const;
 
 type Mound = { at: [number, number, number]; height: number; width: number };
 /** Sculpted mounds per creature, positioned in head-rig space (so they line up
  * with the eyes and cheeks placed by faceGeometry). */
 const MOUNDS: Record<Creature, Mound[]> = {
-  // Soft brows that tuck in behind the eyes, and round cheeks under them.
+  // Broad, soft cheek volumes instead of ridges above the eyes.
   caterpillar: [-1, 1].flatMap((side): Mound[] => [
-    { at: [side * 0.12, 0.29, 0.07], height: 0.12, width: 0.01 },
-    { at: [side * 0.2, 0.15, 0.2], height: 0.06, width: 0.02 },
+    { at: [side * 0.18, 0.18, 0.22], height: 0.105, width: 0.075 },
+    { at: [side * 0.11, 0.27, 0.10], height: 0.035, width: 0.08 },
   ]),
-  // Ridged brows over the eyes and a slight bulge at the jaw hinge.
   snake: [-1, 1].flatMap((side): Mound[] => [
-    { at: [side * 0.13, 0.25, 0.09], height: 0.18, width: 0.01 },
-    { at: [side * 0.23, 0.08, -0.04], height: 0.05, width: 0.03 },
+    { at: [side * 0.19, 0.16, 0.23], height: 0.095, width: 0.08 },
+    { at: [side * 0.12, 0.26, 0.10], height: 0.03, width: 0.09 },
   ]),
 };
 const moundDirections = new Map<Creature, { dir: THREE.Vector3; height: number; width: number }[]>();
@@ -66,8 +65,8 @@ function headSurface(style: Creature, dir: THREE.Vector3, out = new THREE.Vector
   if (style === 'snake') {
     // Broad jaw behind the eyes, narrowed neck and a defined rounded snout.
     const z = out.z;
-    out.x *= 1 - Math.max(0, z) * 0.19 - Math.max(0, -z) * 0.12;
-    out.y *= 1 - Math.max(0, z) * 0.14;
+    out.x *= 1 - Math.max(0, z) * 0.10 - Math.max(0, -z) * 0.12;
+    out.y *= 1 - Math.max(0, z) * 0.08;
   }
   return out;
 }
@@ -176,13 +175,14 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
   if (cached) return cached;
   const snake = style === 'snake';
   const parts: THREE.BufferGeometry[] = [];
-  const add = (g: THREE.BufferGeometry, color: string) => {
+  const add = (g: THREE.BufferGeometry, color: string, tint?: (i: number) => THREE.Color) => {
     const c = new THREE.Color(color);
     const normals = g.getAttribute('normal');
     const rgb = new Float32Array(normals.count * 3);
     for (let i = 0; i < normals.count; i++) {
       const k = 0.88 + 0.15 * normals.getY(i) + 0.04 * normals.getZ(i);
-      rgb.set([c.r * k, c.g * k, c.b * k], i * 3);
+      const tone = tint ? tint(i) : c;
+      rgb.set([tone.r * k, tone.g * k, tone.b * k], i * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
     // mergeGeometries requires matching attributes (the mouth patch has no UVs).
@@ -199,45 +199,80 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
   const tube = (points: THREE.Vector3[], radius: number, color: string) =>
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 12, radius, 8, false), color);
 
-  const ink = '#302322', lid = '#65443c';
-  const close = pose === 'blink' ? 0.045 : pose === 'sleepy' ? 0.46 : pose === 'happy' ? 0.82 : pose === 'curious' ? 1.12 : 1;
-  const gazeX = pose === 'left' ? -0.034 : pose === 'right' ? 0.034 : 0;
-  const gazeY = pose === 'up' ? 0.032 : pose === 'down' ? -0.032 : 0;
+  const ink = '#49302b', lid = '#775649';
+  // A single soft iris/pupil surface, no stacked rings or decorative eye lines.
+  const gazeX = pose === 'left' ? -0.22 : pose === 'right' ? 0.22 : 0;
+  const gazeY = pose === 'up' ? 0.18 : pose === 'down' ? -0.18 : 0;
   for (const side of [-1, 1]) {
-    // Eyes face diagonally upward so they can be read at the normal cube angle.
-    const normal = vec(side * 0.15, 0.79, 0.60).normalize();
+    const blink = pose === 'blink';
+    const close = blink ? 0.035 : pose === 'sleepy' ? 0.67 : pose === 'happy' ? 0.83
+      : pose === 'curious' ? (side === 1 ? 1.08 : 0.94) : pose === 'worried' ? 1.04 : 1;
+    const normal = vec(side * 0.16, 0.76, 0.63).normalize();
     const right = vec(1, 0, 0).addScaledVector(normal, -normal.x).normalize();
     const up = new THREE.Vector3().crossVectors(normal, right).normalize();
-    const center = surface(style, side * 0.49, 0.91, 0.53, -0.009);
-    const at = (x: number, y: number, z: number) => center.clone().addScaledVector(right, x).addScaledVector(up, y).addScaledVector(normal, z);
-    const eyeOval = (x: number, y: number, z: number, sx: number, sy: number, sz: number, color: string, detail = 10) => {
-      // Apply the local frame, preserving the vertical axis even on side faces.
-      const g = new THREE.SphereGeometry(1, detail * 2, detail);
-      const depthScale = pose === 'blink' ? 0.15 : 1;
-      g.scale(sx, sy * close, sz * depthScale);
-      g.applyMatrix4(new THREE.Matrix4().makeBasis(right, up, normal));
-      const p = at(x, y * close, z * depthScale); g.translate(p.x, p.y, p.z);
-      add(g, color);
+    const tilt = side * (pose === 'worried' ? -0.15 : pose === 'happy' ? 0.08 : pose === 'curious' ? 0.05 : 0);
+    right.applyAxisAngle(normal, tilt); up.applyAxisAngle(normal, tilt);
+    const center = surface(style, side * 0.45, 0.94, 0.66, -0.012);
+    const rx = snake ? 0.103 : 0.105, ry = 0.115, rz = 0.048;
+    const sink = blink ? -0.045 : 0;
+    const depthScale = blink ? 0.12 : 1;
+    const at = (x: number, y: number, z: number) => center.clone().addScaledVector(right, x)
+      .addScaledVector(up, y * close).addScaledVector(normal, z * depthScale + sink);
+    const sclera = new THREE.SphereGeometry(1, 24, 16);
+    sclera.scale(rx, ry * close, rz * depthScale);
+    sclera.applyMatrix4(new THREE.Matrix4().makeBasis(right, up, normal));
+    const origin = at(0, 0, 0);
+    sclera.translate(origin.x, origin.y, origin.z);
+    add(sclera, '#fff4df');
+
+    // Project the colored cap onto the same ellipsoid as the white. The
+    // gradient makes the pupil and iris read as one warm, glossy feature.
+    const capDir = vec(gazeX, gazeY + 0.025, 1).normalize();
+    const rotation = new THREE.Quaternion().setFromUnitVectors(vec(0, 0, 1), capDir);
+    const capPoint = (x: number, y: number, lift = 0.0018) => {
+      const d = vec(x, y, Math.sqrt(Math.max(0, 1 - x*x - y*y))).applyQuaternion(rotation);
+      return at(d.x * rx, d.y * ry, d.z * rz + lift);
     };
-    // Warm sclera, colored iris, oversized pupils and paired specular glints.
-    eyeOval(0, 0, 0, 0.096, 0.108, 0.064, '#fff8e9', 12);
-    const depth = 0.064 * Math.sqrt(Math.max(0.1, 1 - (gazeX / 0.096) ** 2 - (gazeY / 0.108) ** 2));
-    const iris = snake ? '#667b36' : '#956544';
-    eyeOval(gazeX, gazeY, depth - 0.008, 0.058, 0.066, 0.021, snake ? '#394c29' : '#50352d');
-    eyeOval(gazeX, gazeY + 0.002, depth + 0.002, 0.049, 0.057, 0.018, iris);
-    eyeOval(gazeX, gazeY + 0.003, depth + 0.015, 0.035, 0.043, 0.014, '#201c20');
-    eyeOval(gazeX - 0.018, gazeY + 0.024, depth + 0.026, 0.015, 0.016, 0.007, '#ffffff', 6);
-    eyeOval(gazeX + 0.017, gazeY - 0.016, depth + 0.026, 0.0065, 0.007, 0.004, '#fffaf2', 6);
-    // Expressive upper lids and independent brow arches; shape changes on each mood.
-    tube([at(-0.086, 0.025 * close, 0.035), at(0, 0.103 * close, 0.031), at(0.086, 0.025 * close, 0.035)], 0.009, lid);
-    const inner = pose === 'worried' ? 0.039 : pose === 'curious' && side === 1 ? 0.032 : 0;
-    const outer = pose === 'happy' ? 0.012 : pose === 'sleepy' ? -0.018 : 0;
-    tube([at(-side * 0.062, 0.126 + inner, -0.004), at(0, 0.144 + (inner + outer) / 2, -0.009), at(side * 0.062, 0.12 + outer, -0.009)], 0.012, lid);
-    // Subtle cheeks follow the skin contour.
-    oval(surface(style, side * 0.68, 0.55, 1, 0.003), vec(0.039, 0.024, 0.010),
-      snake ? '#d3a37b' : '#e3a093', vec(side * 0.58, 0.42, 0.69).normalize(), 8);
+    const segments = 32, rings = 12, capRadius = 0.77;
+    const pos: number[] = [], idx: number[] = [], colors: THREE.Color[] = [];
+    const pupil = new THREE.Color('#322525');
+    const iris = new THREE.Color(snake ? '#817246' : '#9a6745');
+    const rim = new THREE.Color(snake ? '#645536' : '#765039');
+    for (let j = 0; j <= rings; j++) {
+      const r = j / rings;
+      for (let i = 0; i <= segments; i++) {
+        const a = i / segments * Math.PI * 2;
+        const p = capPoint(Math.cos(a) * r * capRadius, Math.sin(a) * r * capRadius);
+        pos.push(p.x, p.y, p.z);
+        const tone = pupil.clone().lerp(iris, ease((r - 0.66) / 0.21));
+        tone.lerp(rim, 0.22 * ease((r - 0.91) / 0.09));
+        colors.push(tone);
+      }
+    }
+    for (let j = 0; j < rings; j++) for (let i = 0; i < segments; i++) {
+      const a = j * (segments + 1) + i, b = a + 1, c = a + segments + 1, d = c + 1;
+      idx.push(a, c, d, a, d, b);
+    }
+    const cap = new THREE.BufferGeometry();
+    cap.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    cap.setIndex(idx); cap.computeVertexNormals();
+    add(cap, '#322525', i => colors[i]);
+    // One soft catchlight, not a pair of staring, bulging highlights.
+    oval(capPoint(-0.24, 0.29, 0.0038), vec(0.016, 0.019 * close, 0.004 * depthScale),
+      '#fffaf0', normal, 8);
+    // A small closed-eye smile appears ONLY during a blink; the curve is
+    // otherwise buried in the head. No upper outline or floating eyebrow.
+    const lidAt = (x: number, y: number) => center.clone().addScaledVector(right, x)
+      .addScaledVector(up, y).addScaledVector(normal, blink ? 0.019 : -0.065);
+    tube([lidAt(-0.068, 0), lidAt(0, 0.014), lidAt(0.068, 0)], 0.005, lid);
+
+    // A restrained blush, positioned lower and farther from the eyes.
+    if (!snake) {
+      oval(surface(style, side * 0.78, 0.47, 1, -0.002), vec(0.029, 0.016, 0.008),
+        '#e4a394', vec(side * 0.58, 0.42, 0.69).normalize(), 8);
+    }
     if (snake) {
-      oval(surface(style, side * 0.16, 0.72, 1, 0.003), vec(0.013, 0.010, 0.005), lid, vec(side * 0.15, 0.52, 0.84).normalize(), 6);
+      oval(surface(style, side * 0.16, 0.72, 1, 0.003), vec(0.008, 0.006, 0.004), '#927258', vec(side * 0.15, 0.52, 0.84).normalize(), 6);
     } else {
       const sway = pose === 'curious' ? side * 0.018 : pose === 'sleepy' ? -side * 0.012 : 0;
       const base = surface(style, side * 0.38, 1, -0.48, -0.016);
@@ -247,7 +282,7 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
     }
   }
   if (!snake) {
-    oval(surface(style, 0, 0.78, 1, 0.008), vec(0.033, 0.027, 0.025), '#e4ba8e', vec(0, 0.52, 0.85).normalize());
+    oval(surface(style, 0, 0.78, 1, 0.008), vec(0.025, 0.022, 0.018), '#e4ba8e', vec(0, 0.52, 0.85).normalize());
   }
 
   // Mouth is a curved surface patch fitted to the sculpted head. Identical
@@ -256,20 +291,20 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
     const cols = 24, rows = 4;
     const pos: number[] = [], idx: number[] = [];
     const worried = pose === 'worried', happy = pose === 'happy', curious = pose === 'curious', sleepy = pose === 'sleepy';
-    const width = worried ? 0.20 : happy ? 0.51 : curious ? 0.35 : sleepy ? 0.29 : 0.44;
-    const opening = worried ? 0.24 : happy ? 0.22 : curious ? 0.12 : sleepy ? 0.05 : 0.035;
-    const smile = worried ? -0.025 : happy ? 0.17 : curious ? 0.06 : sleepy ? 0.015 : 0.12;
+    const width = worried ? 0.19 : happy ? 0.60 : curious ? 0.47 : sleepy ? 0.39 : 0.54;
+    const opening = worried ? 0.16 : happy ? 0.25 : curious ? 0.075 : sleepy ? 0.045 : 0.055;
+    const smile = worried ? 0.015 : happy ? 0.20 : curious ? 0.14 : sleepy ? 0.09 : 0.17;
     for (let j = 0; j <= rows; j++) {
       for (let i = 0; i <= cols; i++) {
         const u = i / cols * 2 - 1;
-        const x = u * width * (tongue ? (happy || worried || curious ? 0.54 : 0.001) : 1);
+        const x = u * width * (tongue ? (happy ? 0.54 : 0.001) : 1);
         const a = x / width;
         const envelope = Math.sqrt(Math.max(0.0001, 1 - a * a));
-        const mid = 0.49 - smile * (1 - a * a);
+        const mid = 0.58 - smile * (1 - a * a) + (curious ? 0.045 * a : 0);
         const half = opening * 0.5 * envelope;
         const v = j / rows;
-        const y = tongue ? mid - half * 0.75 + (v - 0.5) * half * (happy || worried || curious ? 0.65 : 0.001) * Math.sqrt(Math.max(0.0001, 1 - u * u)) : mid + (2 * v - 1) * half;
-        const p = surface(style, x, y, 1, tongue ? (happy || worried || curious ? 0.012 : 0.005) : 0.008);
+        const y = tongue ? mid - half * 0.75 + (v - 0.5) * half * (happy ? 0.65 : 0.001) * Math.sqrt(Math.max(0.0001, 1 - u * u)) : mid + (2 * v - 1) * half;
+        const p = surface(style, x, y, 1, tongue ? (happy ? 0.012 : -0.014) : 0.008);
         pos.push(p.x, p.y, p.z);
       }
     }
