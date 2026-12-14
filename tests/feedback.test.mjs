@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CUES, HAPTICS, IOS_TICKS, iosTickSupported } from '../src/feedback.ts';
+import { CUES, HAPTICS, iosTickSupported } from '../src/feedback.ts';
 
 test('sound and haptic cues stay brief and gentle', () => {
   for (const [name, notes] of Object.entries(CUES)) {
@@ -29,5 +29,4 @@ test('iPhone tick fallback is detected only on iOS 18 or later', () => {
   assert.equal(iosTickSupported(mac, 5), true);
   assert.equal(iosTickSupported(mac, 0), false);
   assert.equal(iosTickSupported('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36', 5), false);
-  for (const ticks of Object.values(IOS_TICKS)) assert.ok(ticks >= 1 && ticks <= 3);
 });

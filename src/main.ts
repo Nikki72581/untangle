@@ -160,7 +160,7 @@ class Game {
     this.scene.add(this.root);
 
     this.feedback.setSound(store.read(SOUND_KEY) === 'on');
-    this.feedback.setHaptics(store.read(HAPTICS_KEY) === 'on');
+    this.feedback.setHaptics(store.read(HAPTICS_KEY) !== 'off');
     this.setupInput();
     this.setupUI();
     new ResizeObserver(() => this.resize()).observe($('stage'));
@@ -538,6 +538,8 @@ class Game {
   }
 
   private setupInput() {
+    // iPhone haptics need the real tap to pass through a hidden switch.
+    this.feedback.tickOnTap(this.canvas);
     const pointers = new Set<number>();
     let down: { id: number; x: number; y: number; t: number } | null = null;
     this.canvas.addEventListener('pointerdown', (e) => {
@@ -748,8 +750,9 @@ class Game {
         this.updateSettings();
       }));
     }
+    for (const el of [$('hintBtn'), $('undoBtn'), document.querySelector<HTMLElement>('#segHaptics button[data-v="on"]')]) if (el) this.feedback.tickOnTap(el);
     $('hapticsNote').textContent = !this.feedback.hapticsSupported ? 'Haptics are not available on this device or browser.'
-      : this.feedback.hapticsAreTicks ? 'On iPhone, haptics are a light tap (iOS 18 or later). Off when Reduce Motion is active.'
+      : this.feedback.hapticsAreTicks ? 'On iPhone, haptics are one light tap as you play (iOS 18 or later). Off when Reduce Motion is active.'
       : 'Vibration is disabled when Reduce Motion is active.';
     // One card per theme, with a small illustrated preview of its scenery,
     // cube surface and pieces.
