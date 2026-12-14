@@ -369,6 +369,17 @@ export class ArrowView {
     }
   }
 
+  /** Sample only moving pieces for the cosmetic leaf reaction, in cube-local units. */
+  foliageProbes(out: THREE.Vector3[]) {
+    if (this.state !== 'exiting' && this.state !== 'bump') return;
+    const count = Math.max(1, Math.ceil(this.bodyLen / 0.55));
+    for (let i = 0; i <= count; i++) {
+      const distance = this.offset + this.bodyLen * i / count;
+      if (distance > this.edgeS + 0.25) break;
+      out.push(this.sample(distance).pos);
+    }
+  }
+
   /** Normal of the face the head sits on (for turning the camera to a hint). */
   headNormal() {
     return v3(this.def.cells[this.def.cells.length - 1].n);

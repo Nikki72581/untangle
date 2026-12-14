@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { Hedge } from './hedge';
 
 export type Theme = 'light' | 'dark';
 export type MaterialId = 'paper' | 'garden' | 'wood' | 'stone' | 'frost';
@@ -17,31 +18,36 @@ const PALETTE = {
 };
 
 const SURFACES = {
-  garden: { light: ['#c5d9ac', '#728c58', '#96ae79', '#e4efd0'], dark: ['#435840', '#2d412c', '#6b865b', '#95ab7b'], roughness: 0.96 },
+  garden: { light: ['#486b38', '#294728', '#698d49', '#9eb86c'], dark: ['#304c30', '#1d3423', '#496b3b', '#819b57'], roughness: 0.96 },
   wood: { light: ['#e3c8a6', '#b88f65', '#cba67e', '#f5dfbe'], dark: ['#69503b', '#493829', '#93714e', '#b09372'], roughness: 0.82 },
   stone: { light: ['#d5d5cf', '#a2a59d', '#bcc0b6', '#f4f2e9'], dark: ['#535b5c', '#333e40', '#78817f', '#a0aaa5'], roughness: 0.94 },
   frost: { light: ['#d7e9e8', '#a7c8cf', '#c3dfe0', '#f6ffff'], dark: ['#435c65', '#2d424c', '#69878e', '#a8c7c7'], roughness: 0.48 },
 };
 
-// Procedural, opaque surface textures: no downloads and no geometry changes.
+// Procedural, opaque surface textures. Garden also adds a separate leaf mesh.
 // A fixed seed makes changing settings or themes visually consistent.
-function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, id: Exclude<MaterialId, 'paper'>) {
+function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, id: Exclude<MaterialId, 'paper'>, N: number) {
   const [base, shade, mid, light] = SURFACES[id][theme];
   let seed = 0x9e3779b9;
   const rand = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
   g.fillStyle = base;
   g.fillRect(0, 0, size, size);
   if (id === 'garden') {
-    const count = Math.min(1800, Math.max(260, Math.round(size * size / 1000)));
+    const count = Math.min(3200, Math.max(300, N * N * 14));
     for (let i = 0; i < count; i++) {
       const x = rand() * size, y = rand() * size, angle = rand() * Math.PI * 2;
-      const r = size * (0.015 + rand() * 0.017);
+      const r = size / N * (0.17 + rand() * 0.21);
       g.save(); g.translate(x, y); g.rotate(angle);
-      g.fillStyle = [shade, mid, light][Math.floor(rand() * 3)];
-      g.globalAlpha = 0.48;
-      g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(0, -r * 0.75, r, 0); g.quadraticCurveTo(0, r * 0.75, -r, 0); g.fill();
-      g.strokeStyle = shade; g.globalAlpha = 0.25; g.lineWidth = Math.max(0.7, size / 1700);
-      g.beginPath(); g.moveTo(-r * 0.65, 0); g.lineTo(r * 0.65, 0); g.stroke();
+      // Dark overlapping silhouettes and a lighter upper half suggest a deep foliage bed.
+      const tint = [shade, mid, light][Math.floor(rand() * 3)];
+      g.fillStyle = shade; g.globalAlpha = 0.62;
+      g.beginPath(); g.ellipse(0, r * 0.17, r * 1.1, r * 0.48, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = tint; g.globalAlpha = 0.58;
+      g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(0, -r * 0.91, r, 0); g.quadraticCurveTo(0, r * 0.72, -r, 0); g.fill();
+      g.fillStyle = light; g.globalAlpha = 0.19;
+      g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(0, -r * 0.91, r, 0); g.closePath(); g.fill();
+      g.strokeStyle = light; g.globalAlpha = 0.24; g.lineWidth = Math.max(0.6, r * 0.045);
+      g.beginPath(); g.moveTo(-r * 0.72, 0); g.lineTo(r * 0.75, 0); g.stroke();
       g.restore();
     }
   } else if (id === 'wood') {
@@ -76,7 +82,7 @@ function faceTexture(N: number, theme: Theme, grid: boolean, material: MaterialI
   const g = c.getContext('2d')!;
   g.fillStyle = p.face;
   g.fillRect(0, 0, c.width, c.height);
-  if (material !== 'paper') paintSurface(g, c.width, theme, material);
+  if (material !== 'paper') paintSurface(g, c.width, theme, material, N);
   if (!grid) return finish(c);
   g.strokeStyle = material === 'paper' ? p.line : theme === 'light' ? 'rgba(35,40,31,.20)' : 'rgba(245,245,230,.22)';
   g.lineWidth = 2;
@@ -133,11 +139,22 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = -size / 2 - 0.9;
 
+  const foliage = new THREE.Group();
+  let hedge: Hedge | null = null;
   let currentLook = '';
   const setLook = (t: Theme, showGrid: boolean, surface: MaterialId = material) => {
     const look = `${t}:${showGrid}:${surface}`;
     if (look === currentLook) return;
     currentLook = look;
+    if (surface === 'garden') {
+      if (!hedge) {
+        hedge = new Hedge(N, t);
+        foliage.add(hedge.mesh);
+      } else hedge.setTheme(t);
+    } else if (hedge) {
+      hedge.dispose();
+      hedge = null;
+    }
     mat.map?.dispose();
     mat.map = faceTexture(N, t, showGrid, surface);
     mat.roughness = surface === 'paper' ? 0.95 : SURFACES[surface].roughness;
@@ -148,5 +165,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
   };
   setLook(theme, grid);
 
-  return { core, shadow, setLook };
+  const updateFoliage = (dt: number, points: readonly THREE.Vector3[], animate: boolean) => hedge?.update(dt, points, animate);
+  const disposeFoliage = () => { hedge?.dispose(); hedge = null; };
+  return { core, shadow, foliage, setLook, updateFoliage, disposeFoliage };
 }
