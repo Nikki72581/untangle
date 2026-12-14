@@ -1,0 +1,44 @@
+// UTC calendar dates keep the daily puzzle identical across time zones.
+const DAY_MS = 86_400_000;
+
+export function dailyDate(now = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
+export function dayOffset(date: string, offset: number): string {
+  return dailyDate(new Date(Date.parse(date + 'T00:00:00Z') + offset * DAY_MS));
+}
+
+export function validDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const ms = Date.parse(value + 'T00:00:00Z');
+  return Number.isFinite(ms) && dailyDate(new Date(ms)) === value;
+}
+
+export function completedDates(value: unknown): string[] {
+  return Array.isArray(value) ? [...new Set(value.filter(validDate))].sort() : [];
+}
+
+export function dailyStats(value: unknown, today = dailyDate()) {
+  const dates = completedDates(value).filter((date) => date <= today);
+  const done = new Set(dates);
+  let longest = 0;
+  let run = 0;
+  let previous: string | undefined;
+  for (const date of dates) {
+    run = previous && dayOffset(previous, 1) === date ? run + 1 : 1;
+    longest = Math.max(longest, run);
+    previous = date;
+  }
+  let current = 0;
+  let cursor = done.has(today) ? today : dayOffset(today, -1);
+  while (done.has(cursor)) {
+    current++;
+    cursor = dayOffset(cursor, -1);
+  }
+  const calendar = Array.from({ length: 14 }, (_, i) => {
+    const date = dayOffset(today, i - 13);
+    return { date, complete: done.has(date), today: date === today };
+  });
+  return { total: dates.length, current, longest, calendar, todayComplete: done.has(today) };
+}
