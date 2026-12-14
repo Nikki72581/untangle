@@ -61,7 +61,10 @@ export class Hedge {
   private readonly xAxis = new THREE.Vector3(1, 0, 0);
   private theme: Theme | null = null;
 
-  constructor(private readonly N: number, theme: Theme) {
+  private readonly N: number;
+
+  constructor(N: number, theme: Theme) {
+    this.N = N;
     this.leaves = hedgeLayout(N).map((placement, index) => {
       const up = new THREE.Vector3(...placement.normal);
       const axis = placement.normal.findIndex(n => n !== 0);

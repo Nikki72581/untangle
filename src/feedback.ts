@@ -55,9 +55,19 @@ export class Feedback {
       const context = this.context;
       if (context.state === 'closed') return;
       if (context.state !== 'running') {
-        // Resume directly in the gesture; never queue sounds to play on a later visit.
-        void context.resume().catch(() => {});
+        // Resume only in a gesture. Drop a stale cue if unlocking takes too long.
+        const requested = performance.now();
+        void context.resume().then(() => {
+          if (this.sound && !document.hidden && context.state === 'running' && performance.now() - requested < 250) this.tone(cue, context);
+        }).catch(() => {});
+        return;
       }
+      this.tone(cue, context);
+    } catch { /* unavailable audio must never interrupt gameplay */ }
+  }
+
+  private tone(cue: Cue, context: AudioContext) {
+    try {
       const time = context.currentTime;
       if (cue !== 'complete' && time - this.lastCue < .065) return;
       this.lastCue = time;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { leafGeometry } from './hedge';
+import { leafGeometry } from './hedge.ts';
 import type { MaterialId, Theme } from './board';
 
 export const AMBIENT_COUNT = 14;
@@ -33,6 +33,8 @@ export class Effects {
   private dummy = new THREE.Object3D();
   private material: MaterialId = 'paper';
   private theme: Theme = 'light';
+  private ambientTint = new THREE.Color('#b9aa93');
+  private ambientColorDirty = true;
   private time = 0;
   private enabled = true;
   private radius = 1.5;
@@ -48,8 +50,12 @@ export class Effects {
   }
 
   configure(material: MaterialId, theme: Theme, enabled: boolean) {
-    if (this.material !== material) this.clear();
+    if (this.material !== material) { this.clear(); this.ambientColorDirty = true; }
     this.material = material;
+    if (this.theme !== theme || this.material !== material || this.ambientColorDirty) {
+      this.ambientColorDirty = true;
+      this.ambientTint.set(material === 'garden' ? (theme === 'dark' ? '#c0ce8d' : '#9fb06c') : (theme === 'dark' ? '#a4b0bd' : '#b9aa93'));
+    }
     this.theme = theme;
     this.enabled = enabled;
     this.group.visible = enabled;
@@ -102,10 +108,11 @@ export class Effects {
       this.dummy.scale.setScalar(size);
       this.dummy.updateMatrix();
       this.ambient.setMatrixAt(i, this.dummy.matrix);
-      this.ambient.setColorAt(i, new THREE.Color(this.material === 'garden' ? (this.theme === 'dark' ? '#c0ce8d' : '#9fb06c') : (this.theme === 'dark' ? '#a4b0bd' : '#b9aa93')));
+      if (this.ambientColorDirty) this.ambient.setColorAt(i, this.ambientTint);
     }
     this.ambient.instanceMatrix.needsUpdate = true;
-    if (this.ambient.instanceColor) this.ambient.instanceColor.needsUpdate = true;
+    if (this.ambientColorDirty && this.ambient.instanceColor) this.ambient.instanceColor.needsUpdate = true;
+    this.ambientColorDirty = false;
     let dustCount = 0, leafCount = 0;
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
