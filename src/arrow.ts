@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
-import { creatureRadius, faceGeometry, faceTexture, snakeHeadGeometry } from './creatures';
+import { creatureRadius, creatureThickness, faceGeometry, caterpillarHeadGeometry, snakeHeadGeometry, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, Expression } from './creatures';
 
 const LIFT = 0.07; // how far the arrow's centre line sits above the cube face
@@ -10,7 +10,7 @@ const RING = 8; // vertices around each shaft cross-section
 const BODY_R = 0.16; // half-width of the arrow's shaft
 const FLAT = 0.2; // shaft thickness relative to its width (lower = flatter)
 
-const sphereGeo = new THREE.SphereGeometry(1, 16, 10);
+const sphereGeo = shadeSkin(new THREE.SphereGeometry(1, 16, 10));
 const headGeo = (() => {
   const s = new THREE.Shape();
   s.moveTo(0, 0.44);
@@ -62,13 +62,16 @@ export class ArrowView {
   private tail: THREE.Mesh;
   private head: THREE.Mesh;
   private headRig = new THREE.Group();
-  private face: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
+  private face: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
   private expression: Expression | null = null;
   private style: PieceStyle = 'classic';
   private faceClock = 0;
   private mat: THREE.MeshStandardMaterial;
   private base: THREE.Color;
   private count: number;
+  private rings = RING;
+  private spacing = SPACING;
+  private skinColorsReady = false;
 
   constructor(readonly def: ArrowDef, N: number, color: string, style: PieceStyle = 'classic') {
     this.buildPath(N);
@@ -127,15 +130,16 @@ export class ArrowView {
   /** Index buffer for a tube of `count` rings; positions are filled in by layout(). */
   private shaftGeometry() {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.count * RING * 3), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.count * RING * 3), 3));
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
+    if (this.style !== 'classic') g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
     const idx: number[] = [];
     for (let i = 0; i < this.count - 1; i++) {
-      for (let j = 0; j < RING; j++) {
-        const a = i * RING + j;
-        const b = i * RING + ((j + 1) % RING);
-        const c = a + RING;
-        const d = b + RING;
+      for (let j = 0; j < this.rings; j++) {
+        const a = i * this.rings + j;
+        const b = i * this.rings + ((j + 1) % this.rings);
+        const c = a + this.rings;
+        const d = b + this.rings;
         idx.push(a, b, c, b, d, c);
       }
     }
@@ -164,22 +168,39 @@ export class ArrowView {
     const p = new THREE.Vector3();
     const nv = new THREE.Vector3();
     const creature = this.style !== 'classic';
-    const flat = creature ? 0.56 : FLAT;
+    const flat = creature ? creatureThickness(this.style) : FLAT;
+    const colors = this.skinColorsReady ? undefined : this.body.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
     for (let i = 0; i < this.count; i++) {
-      const s = Math.min(i * SPACING, this.bodyLen);
-      const smp = this.sample(this.offset + s);
+      const s = creature ? this.bodyLen * i / (this.count - 1) : Math.min(i * this.spacing, this.bodyLen);
+      const distance = this.offset + s;
+      const smp = this.sample(distance);
       const radius = creatureRadius(this.style, s, this.bodyLen);
-      if (creature) smp.pos.addScaledVector(smp.nrm, 0.085);
+      if (creature) {
+        // Smooth the frame through right-angle bends without moving the path.
+        const tangent = this.sample(distance + 0.12).pos.sub(this.sample(distance - 0.12).pos);
+        if (tangent.lengthSq() > 1e-8) smp.tan.copy(tangent.normalize());
+        // Keep the underside above the cube, even on the fullest segments.
+        smp.pos.addScaledVector(smp.nrm, radius * flat + 0.024 - LIFT);
+      }
       const up = smp.nrm.addScaledVector(smp.tan, -smp.nrm.dot(smp.tan)).normalize();
       right.crossVectors(up, smp.tan).normalize();
-      for (let j = 0; j < RING; j++) {
-        const a = (j / RING) * Math.PI * 2;
+      for (let j = 0; j < this.rings; j++) {
+        const a = (j / this.rings) * Math.PI * 2;
         const cx = Math.cos(a);
         const cy = Math.sin(a);
         p.copy(smp.pos).addScaledVector(right, cx * radius).addScaledVector(up, cy * radius * flat);
         nv.copy(right).multiplyScalar(cx * flat).addScaledVector(up, cy).normalize();
-        pos.setXYZ(i * RING + j, p.x, p.y, p.z);
-        nor.setXYZ(i * RING + j, nv.x, nv.y, nv.z);
+        const index = i * this.rings + j;
+        pos.setXYZ(index, p.x, p.y, p.z);
+        nor.setXYZ(index, nv.x, nv.y, nv.z);
+        if (colors) {
+          // Low-contrast overlapping scale rows or darker segment creases.
+          const detail = this.style === 'snake'
+            ? 0.055 * Math.cos(s * Math.PI * 2 / 0.17 + (j % 2) * Math.PI) * Math.max(0, cy) - 0.025 * Math.cos(a * 3)
+            : -0.08 * (0.5 - 0.5 * Math.cos(s * Math.PI * 2 / 0.42));
+          const [r, g, b] = skinTone(cy, detail);
+          colors.setXYZ(index, r, g, b);
+        }
       }
       if (i === 0) {
         this.tail.scale.set(radius, radius * flat, radius);
@@ -189,10 +210,13 @@ export class ArrowView {
     }
     pos.needsUpdate = true;
     nor.needsUpdate = true;
+    if (colors) { colors.needsUpdate = true; this.skinColorsReady = true; }
+    // Geometry normals account for the caterpillar's sculpted folds.
+    if (creature) this.body.geometry.computeVertexNormals();
     this.body.geometry.computeBoundingSphere();
 
     const h = this.sample(this.offset + this.bodyLen + (creature ? 0.0001 : 0));
-    if (creature) h.pos.addScaledVector(h.nrm, 0.085);
+    if (creature) h.pos.addScaledVector(h.nrm, (this.style === 'snake' ? 0.188 : 0.225) - LIFT);
     const hUp = h.nrm.addScaledVector(h.tan, -h.nrm.dot(h.tan)).normalize();
     const hRight = new THREE.Vector3().crossVectors(hUp, h.tan);
     this.headRig.position.copy(h.pos);
@@ -204,6 +228,16 @@ export class ArrowView {
     if (style === this.style) return;
     this.style = style;
     this.expression = null;
+    const creature = style !== 'classic';
+    // More samples only for the sculpted creatures; Classic remains unchanged.
+    this.rings = creature ? 12 : RING;
+    this.spacing = creature ? 0.055 : SPACING;
+    this.count = Math.ceil(this.bodyLen / this.spacing) + 1;
+    this.body.geometry.dispose();
+    this.body.geometry = this.shaftGeometry();
+    this.skinColorsReady = false;
+    this.mat.vertexColors = creature;
+    this.mat.needsUpdate = true;
     if (style === 'classic') {
       this.head.geometry = headGeo;
       this.head.position.set(0, 0, 0);
@@ -215,20 +249,16 @@ export class ArrowView {
         this.face = null;
       }
     } else {
-      this.head.geometry = style === 'snake' ? snakeHeadGeometry : sphereGeo;
-      this.head.position.set(0, 0.025, 0.045);
-      this.head.scale.set(style === 'snake' ? 0.25 : 0.28, 0.145, style === 'snake' ? 0.38 : 0.31);
-      this.mat.roughness = 0.72;
+      this.head.geometry = style === 'snake' ? snakeHeadGeometry : caterpillarHeadGeometry;
+      this.head.position.set(0, 0.048, 0.035);
+      this.head.scale.set(style === 'snake' ? 0.275 : 0.285, style === 'snake' ? 0.22 : 0.25, style === 'snake' ? 0.385 : 0.335);
+      this.mat.roughness = style === 'snake' ? 0.39 : 0.55;
       if (!this.face) {
-        const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, alphaTest: 0.03, toneMapped: false });
-        this.face = new THREE.Mesh(faceGeometry, material);
-        this.face.position.set(0, 0.177, 0.045);
+        const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.49, metalness: 0, transparent: true });
+        this.face = new THREE.Mesh(faceGeometry(style, 'calm'), material);
         this.face.userData.arrowId = this.def.id;
-        // Draw the decal after the translucent body/head (which fade during exits).
-        this.face.renderOrder = 1;
         this.headRig.add(this.face);
       }
-      this.face.scale.set(style === 'snake' ? 0.9 : 1, 1, style === 'snake' ? 1.16 : 1);
       this.updateFace(0, false);
     }
     this.layout();
@@ -239,14 +269,13 @@ export class ArrowView {
     if (animate) this.faceClock = (this.faceClock + dt) % (4.8 + (this.def.id % 7) * 0.21);
     const expression: Expression = this.state === 'exiting' ? 'happy' : this.state === 'bump' || this.flashT > 0 ? 'worried' : animate && this.faceClock < 0.14 ? 'blink' : 'calm';
     if (this.expression !== expression) {
-      this.face.material.map = faceTexture(this.style, expression);
-      this.face.material.needsUpdate = true;
+      this.face.geometry = faceGeometry(this.style, expression);
       this.expression = expression;
     }
     this.face.material.opacity = this.mat.opacity;
   }
 
-  /** Release per-arrow GPU resources; head, tail and face geometry/textures are shared. */
+  /** Release per-arrow GPU resources; head, tail and facial geometries are shared. */
   dispose() {
     this.body.geometry.dispose();
     this.face?.material.dispose();
