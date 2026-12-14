@@ -105,3 +105,15 @@ My Progress displays unique completed dates, current and longest daily streaks, 
 - Open My Progress on a narrow phone and with light/dark appearance. Check calendar labels and campaign reset behavior.
 
 Run the pure calendar and puzzle generator tests with `npm test` (Node 22.6+ with type stripping support). Full browser/device validation remains separate.
+
+## Practice and cube materials
+
+Practice is a separate fixed-difficulty campaign. Select Easy, Medium, Hard, Expert or Extreme from the menu. Each difficulty has its own versioned puzzle sequence, save and level counter. Practice uses three hearts and three undos per attempt. Restart and New Game affect only that practice tier. Practice does not count toward daily or numbered campaign statistics.
+
+Settings → Cube material offers Classic paper (the default), Garden hedge, Warm wood, Soft stone and Frosted glass. These are procedural surface textures, including an opaque frosted-glass effect, not new 3D models. Each adapts to light/dark appearance and the grid toggle. The selected material is shared across modes, saved locally and can be changed mid-puzzle without altering occupancy, geometry or saved progress. No extra image downloads are needed.
+
+### Practice and materials checks
+
+- Choose each of the five Practice tiers, clear arrows, switch between tiers and reload. Verify independent levels and saves; switching to Challenge, Zen or Daily does not reset them. Test three-heart and three-undo rules and completion in Practice.
+- New Game resets only the selected Practice tier. Verify all other modes retain progress.
+- In each material, switch appearance and grid on/off, rotate and select arrows, then reload. Check arrow legibility at Extreme difficulty with all color palettes. Classic paper should look unchanged. Profile texture updates on mobile.

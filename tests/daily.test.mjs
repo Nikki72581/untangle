@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dailyDate, dayOffset, completedDates, dailyStats } from '../src/daily.ts';
-import { generateDailyLevel, findBlocker, occupancy } from '../src/level.ts';
+import { generateDailyLevel, generatePracticeLevel, findBlocker, occupancy } from '../src/level.ts';
 
 test('UTC dates and leap day rollover', () => {
   assert.equal(dailyDate(new Date('2026-12-13T23:55:00-05:00')), '2026-12-14');
@@ -36,5 +36,22 @@ test('daily puzzles are repeatable, date-specific and solvable', () => {
   while (remaining.length) {
     assert.equal(findBlocker(remaining.at(-1), occupancy(remaining), puzzle.N), null);
     remaining.pop();
+  }
+});
+
+
+test('practice uses the selected tier, distinct stable seeds and solvable boards', () => {
+  for (const difficulty of ['easy', 'medium', 'hard', 'expert', 'extreme']) {
+    const level = generatePracticeLevel(1, difficulty);
+    assert.equal(level.difficulty, difficulty);
+    assert.deepEqual(level, generatePracticeLevel(1, difficulty));
+    assert.notDeepEqual(level.arrows, generatePracticeLevel(2, difficulty).arrows);
+    const rest = [...level.arrows];
+    assert.ok(rest.length > 0);
+    assert.equal(occupancy(rest).size, rest.reduce((n, a) => n + a.cells.length, 0));
+    while (rest.length) {
+      assert.equal(findBlocker(rest.at(-1), occupancy(rest), level.N), null);
+      rest.pop();
+    }
   }
 });

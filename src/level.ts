@@ -216,3 +216,19 @@ export function generateDailyLevel(date: string): Level {
     N++;
   }
 }
+
+/** Fixed-tier practice puzzles have their own versioned seeds, independent of campaigns. */
+export function generatePracticeLevel(number: number, difficulty: Difficulty): Level {
+  const index = TIERS.findIndex((tier) => tier.label === difficulty);
+  if (index < 0 || !Number.isSafeInteger(number) || number < 1) throw new Error('Invalid practice puzzle');
+  const tier = TIERS[index];
+  const rng = mulberry32(number * 7919 + (index + 1) * 104729 + 0x1234abcd);
+  const target = Math.round(tier.arrows[0] + rng() * (tier.arrows[1] - tier.arrows[0]));
+  const avgLen = ((tier.minLen + tier.maxLen) / 2) * 0.85;
+  let N = Math.max(4, Math.round(Math.sqrt(target * avgLen / (tier.fill * 6))));
+  for (;;) {
+    const arrows = build(N, rng, { maxArrows: target, fill: 0.95, minLen: tier.minLen, maxLen: tier.maxLen, tries: tier.tries, stableShuffle: true });
+    if (arrows.length >= target * 0.95 || N >= 24) return { number, N, arrows, difficulty };
+    N++;
+  }
+}

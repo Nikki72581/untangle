@@ -82,9 +82,12 @@
           <h2 class="menu-title">UNTANGLE</h2>
           <p class="menu-tag">A CALM ARROW PUZZLE</p>
           <div class="seg mode-picker" id="modePicker" role="group" aria-label="Game mode">
-            <button type="button" data-mode="challenge" aria-pressed="true">CHALLENGE</button><button type="button" data-mode="zen" aria-pressed="false">ZEN</button><button type="button" data-mode="daily" aria-pressed="false">DAILY</button>
+            <button type="button" data-mode="challenge" aria-pressed="true">CHALLENGE</button><button type="button" data-mode="zen" aria-pressed="false">ZEN</button><button type="button" data-mode="daily" aria-pressed="false">DAILY</button><button type="button" data-mode="practice" aria-pressed="false">PRACTICE</button>
           </div>
           <p class="mode-description" id="modeDescription">Three hearts and three undos per level.</p>
+          <label class="practice-picker" id="practicePicker" hidden>Difficulty
+            <select id="practiceTier"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="expert">Expert</option><option value="extreme">Extreme</option></select>
+          </label>
           <div class="menu-buttons">
             <button class="menu-btn primary" id="mContinue"><span id="mContinueLabel">CONTINUE</span><small id="mContinueSub"></small></button>
             <button class="menu-btn" id="mRestart">RESTART LEVEL</button>
@@ -126,6 +129,7 @@
             <li>If another arrow blocks the path, clear that one first. Use the light bulb for a hint.</li>
             <li>Challenge has three hearts and three undos per level. Zen has no penalties or undo limit. Each mode saves its own progress.</li>
             <li>Daily offers one shared medium puzzle per UTC date, with Challenge rules and unlimited retries. Complete it to extend your streak.</li>
+            <li>Practice lets you pick a fixed difficulty, with three hearts and three undos. Each difficulty saves its own run.</li>
           </ol>
           <div class="menu-buttons"><button class="menu-btn primary" id="guideStart">GUIDE ME</button><button class="menu-btn" data-back>BACK</button></div>
         </div>
@@ -143,6 +147,10 @@
             <div class="seg" id="segGrid" role="group" aria-label="Grid on cube">
               <button data-v="on">ON</button><button data-v="off">OFF</button>
             </div>
+          </div>
+          <div class="setting stacked">
+            <span class="setting-label">Cube material</span>
+            <div class="palettes material-list" id="materialList" role="group" aria-label="Cube material"></div>
           </div>
           <div class="setting stacked">
             <span class="setting-label">Arrow colors</span>
