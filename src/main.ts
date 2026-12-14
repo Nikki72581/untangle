@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ArrowView } from './arrow';
+import { PIECE_STYLES, pieceStyleById } from './creatures';
 import { Theme, buildCube, MATERIALS, materialById } from './board';
 import { cellKey } from './cube';
 import { setupPwa } from './pwa';
@@ -26,9 +27,10 @@ const ZEN_SAVE_KEY = 'untangle.zen.save';
 const DAILY_COMPLETED_KEY = 'untangle.daily.v1.completed';
 const PRACTICE_DIFFICULTY_KEY = 'untangle.practice.difficulty';
 const MATERIAL_KEY = 'untangle.material';
+const PIECE_STYLE_KEY = 'untangle.pieceStyle';
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard', 'expert', 'extreme'];
 const practiceDifficulty = (value: string | null): Difficulty => DIFFICULTIES.find(d => d === value) ?? 'easy';
-const HINT_TEXT = 'DRAG TO TURN · TAP AN ARROW · IT SLIDES WHERE IT POINTS';
+const HINT_TEXT = 'DRAG TO TURN · TAP A PIECE · IT SLIDES WHERE IT FACES';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const HEART_SVG =
@@ -94,6 +96,7 @@ class Game {
   })();
   private practiceTier = practiceDifficulty(store.read(PRACTICE_DIFFICULTY_KEY));
   private material = materialById(store.read(MATERIAL_KEY));
+  private pieceStyle = pieceStyleById(store.read(PIECE_STYLE_KEY));
   private dailyDay = dailyDate();
   private completed = new Set(completedDates(store.get<unknown>(DAILY_COMPLETED_KEY)));
   private guideStep = 0;
@@ -256,7 +259,7 @@ class Game {
     this.scene.add(this.cube.shadow);
 
     for (const a of arrows) {
-      const v = new ArrowView(a, N, arrowColor(this.palette, a.id));
+      const v = new ArrowView(a, N, arrowColor(this.palette, a.id), this.pieceStyle);
       this.views.push(v);
       this.root.add(v.group);
     }
@@ -382,7 +385,7 @@ class Game {
         } else {
           store.write(this.levelKey(), String(this.level.number + 1));
           this.doneTimer = window.setTimeout(() => this.showDone(this.mode === 'zen' ? 'ZEN · COMPLETE' : `${this.level.difficulty.toUpperCase()} · COMPLETE`, `Level ${this.level.number}`,
-            `All ${this.level.arrows.length} arrows found their way out.`, 'NEXT LEVEL',
+            `All ${this.level.arrows.length} pieces found their way out.`, 'NEXT LEVEL',
             () => this.loadLevel(this.level.number + 1)), 1000);
         }
       }
@@ -397,7 +400,7 @@ class Game {
       this.hearts--;
       this.updateHUD();
       document.querySelectorAll('.heart')[this.hearts]?.classList.add('shake');
-      this.setHint(this.hearts > 0 ? 'BLOCKED · ANOTHER ARROW IS IN THE WAY' : 'OUT OF HEARTS', true);
+      this.setHint(this.hearts > 0 ? 'BLOCKED · ANOTHER PIECE IS IN THE WAY' : 'OUT OF HEARTS', true);
       if (this.hearts <= 0) {
         this.over = true;
         store.remove(this.saveKey());
@@ -462,7 +465,7 @@ class Game {
     this.guideStep = 1;
     $('guide').hidden = false;
     $('guideTitle').textContent = '1 · Find a clear path';
-    $('guideText').textContent = 'Tap a highlighted arrow. It can slide off the cube if nothing is in front of its tip. Drag to look around.';
+    $('guideText').textContent = 'Tap a highlighted piece. It can slide off the cube if nothing is in front of its head. Drag to look around.';
     this.pointToFreeArrow();
   }
 
@@ -471,8 +474,8 @@ class Game {
       this.guideStep = 2;
       $('guideTitle').textContent = '2 · Make room';
       $('guideText').textContent = this.mode === 'zen'
-        ? 'Find another arrow with a clear path. Blocked arrows stay put without a penalty. Use the light bulb for help.'
-        : 'Find another arrow with a clear path. A blocked arrow costs a heart. Use the light bulb for help, or undo a move.';
+        ? 'Find another piece with a clear path. Blocked pieces stay put without a penalty. Use the light bulb for help.'
+        : 'Find another piece with a clear path. A blocked piece costs a heart. Use the light bulb for help, or undo a move.';
     } else if (this.guideStep === 2) this.finishGuide();
   }
 
@@ -671,6 +674,30 @@ class Game {
         this.updateSettings();
       }));
 
+    const pieceList = $('pieceList');
+    for (const style of PIECE_STYLES) {
+      const button = document.createElement('button');
+      button.className = 'piece-choice';
+      button.dataset.id = style.id;
+      button.setAttribute('aria-pressed', 'false');
+      const art = document.createElement('span');
+      art.className = `piece-preview piece-${style.id}`;
+      art.setAttribute('aria-hidden', 'true');
+      art.innerHTML = '<i></i><b></b><em></em>';
+      const label = document.createElement('span');
+      const name = document.createElement('strong'); name.textContent = style.name;
+      const description = document.createElement('small'); description.textContent = style.description;
+      label.append(name, description);
+      button.append(art, label);
+      button.addEventListener('click', () => {
+        this.pieceStyle = style.id;
+        store.write(PIECE_STYLE_KEY, style.id);
+        for (const view of this.views) view.setStyle(style.id);
+        this.updateSettings();
+      });
+      pieceList.append(button);
+    }
+
     const materialList = $('materialList');
     for (const material of MATERIALS) {
       const button = document.createElement('button');
@@ -720,6 +747,11 @@ class Game {
 
   /** Reflect the grid and colour-theme choices in the Settings pane. */
   private updateSettings() {
+    document.querySelectorAll<HTMLElement>('#pieceList button').forEach((button) => {
+      const selected = button.dataset.id === this.pieceStyle;
+      button.classList.toggle('on', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
     document.querySelectorAll<HTMLElement>('#materialList button').forEach((button) => {
       const selected = button.dataset.id === this.material.id;
       button.classList.toggle('on', selected);
@@ -792,7 +824,7 @@ class Game {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const t = this.clock.elapsedTime;
 
-    for (const v of this.views) v.update(dt);
+    for (const v of this.views) v.update(dt, !this.reducedMotion.matches);
     this.root.position.y = this.reducedMotion.matches ? 0 : Math.sin(t * 1.1) * 0.06;
 
     if (this.camAnim && this.reducedMotion.matches) {

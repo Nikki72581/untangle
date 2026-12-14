@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
+import { creatureRadius, faceGeometry, faceTexture, snakeHeadGeometry } from './creatures';
+import type { PieceStyle, Expression } from './creatures';
 
 const LIFT = 0.07; // how far the arrow's centre line sits above the cube face
 const SPACING = 0.08; // arc-length distance between shaft cross-sections
@@ -59,11 +61,16 @@ export class ArrowView {
   private body: THREE.Mesh;
   private tail: THREE.Mesh;
   private head: THREE.Mesh;
+  private headRig = new THREE.Group();
+  private face: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
+  private expression: Expression | null = null;
+  private style: PieceStyle = 'classic';
+  private faceClock = 0;
   private mat: THREE.MeshStandardMaterial;
   private base: THREE.Color;
   private count: number;
 
-  constructor(readonly def: ArrowDef, N: number, color: string) {
+  constructor(readonly def: ArrowDef, N: number, color: string, style: PieceStyle = 'classic') {
     this.buildPath(N);
     this.base = new THREE.Color(color);
     this.mat = new THREE.MeshStandardMaterial({ color: this.base, roughness: 0.6, metalness: 0, transparent: true });
@@ -74,8 +81,11 @@ export class ArrowView {
     this.tail.scale.set(BODY_R, BODY_R * FLAT, BODY_R);
     this.head = new THREE.Mesh(headGeo, this.mat);
     for (const m of [this.body, this.tail, this.head]) m.userData.arrowId = def.id;
-    this.group.add(this.body, this.tail, this.head);
-    this.layout();
+    this.headRig.add(this.head);
+    this.group.add(this.body, this.tail, this.headRig);
+    this.faceClock = (def.id * 1.61803398875) % 5;
+    if (style === 'classic') this.layout();
+    else this.setStyle(style);
   }
 
   private buildPath(N: number) {
@@ -153,20 +163,26 @@ export class ArrowView {
     const right = new THREE.Vector3();
     const p = new THREE.Vector3();
     const nv = new THREE.Vector3();
+    const creature = this.style !== 'classic';
+    const flat = creature ? 0.56 : FLAT;
     for (let i = 0; i < this.count; i++) {
-      const smp = this.sample(this.offset + Math.min(i * SPACING, this.bodyLen));
+      const s = Math.min(i * SPACING, this.bodyLen);
+      const smp = this.sample(this.offset + s);
+      const radius = creatureRadius(this.style, s, this.bodyLen);
+      if (creature) smp.pos.addScaledVector(smp.nrm, 0.085);
       const up = smp.nrm.addScaledVector(smp.tan, -smp.nrm.dot(smp.tan)).normalize();
       right.crossVectors(up, smp.tan).normalize();
       for (let j = 0; j < RING; j++) {
         const a = (j / RING) * Math.PI * 2;
         const cx = Math.cos(a);
         const cy = Math.sin(a);
-        p.copy(smp.pos).addScaledVector(right, cx * BODY_R).addScaledVector(up, cy * BODY_R * FLAT);
-        nv.copy(right).multiplyScalar(cx * FLAT).addScaledVector(up, cy).normalize();
+        p.copy(smp.pos).addScaledVector(right, cx * radius).addScaledVector(up, cy * radius * flat);
+        nv.copy(right).multiplyScalar(cx * flat).addScaledVector(up, cy).normalize();
         pos.setXYZ(i * RING + j, p.x, p.y, p.z);
         nor.setXYZ(i * RING + j, nv.x, nv.y, nv.z);
       }
       if (i === 0) {
+        this.tail.scale.set(radius, radius * flat, radius);
         this.tail.position.copy(smp.pos);
         this.tail.quaternion.setFromUnitVectors(UP, up);
       }
@@ -175,16 +191,65 @@ export class ArrowView {
     nor.needsUpdate = true;
     this.body.geometry.computeBoundingSphere();
 
-    const h = this.sample(this.offset + this.bodyLen);
+    const h = this.sample(this.offset + this.bodyLen + (creature ? 0.0001 : 0));
+    if (creature) h.pos.addScaledVector(h.nrm, 0.085);
     const hUp = h.nrm.addScaledVector(h.tan, -h.nrm.dot(h.tan)).normalize();
     const hRight = new THREE.Vector3().crossVectors(hUp, h.tan);
-    this.head.position.copy(h.pos);
-    this.head.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hRight, hUp, h.tan));
+    this.headRig.position.copy(h.pos);
+    this.headRig.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hRight, hUp, h.tan));
   }
 
-  /** Release per-arrow GPU resources; the head and tail geometries are shared. */
+  /** Change only the render skin; keep the exact path, offset, state and progress. */
+  setStyle(style: PieceStyle) {
+    if (style === this.style) return;
+    this.style = style;
+    this.expression = null;
+    if (style === 'classic') {
+      this.head.geometry = headGeo;
+      this.head.position.set(0, 0, 0);
+      this.head.scale.setScalar(1);
+      this.mat.roughness = 0.6;
+      if (this.face) {
+        this.headRig.remove(this.face);
+        this.face.material.dispose();
+        this.face = null;
+      }
+    } else {
+      this.head.geometry = style === 'snake' ? snakeHeadGeometry : sphereGeo;
+      this.head.position.set(0, 0.025, 0.045);
+      this.head.scale.set(style === 'snake' ? 0.25 : 0.28, 0.145, style === 'snake' ? 0.38 : 0.31);
+      this.mat.roughness = 0.72;
+      if (!this.face) {
+        const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, alphaTest: 0.03, toneMapped: false });
+        this.face = new THREE.Mesh(faceGeometry, material);
+        this.face.position.set(0, 0.177, 0.045);
+        this.face.userData.arrowId = this.def.id;
+        // Draw the decal after the translucent body/head (which fade during exits).
+        this.face.renderOrder = 1;
+        this.headRig.add(this.face);
+      }
+      this.face.scale.set(style === 'snake' ? 0.9 : 1, 1, style === 'snake' ? 1.16 : 1);
+      this.updateFace(0, false);
+    }
+    this.layout();
+  }
+
+  private updateFace(dt: number, animate: boolean) {
+    if (!this.face || this.style === 'classic') return;
+    if (animate) this.faceClock = (this.faceClock + dt) % (4.8 + (this.def.id % 7) * 0.21);
+    const expression: Expression = this.state === 'exiting' ? 'happy' : this.state === 'bump' || this.flashT > 0 ? 'worried' : animate && this.faceClock < 0.14 ? 'blink' : 'calm';
+    if (this.expression !== expression) {
+      this.face.material.map = faceTexture(this.style, expression);
+      this.face.material.needsUpdate = true;
+      this.expression = expression;
+    }
+    this.face.material.opacity = this.mat.opacity;
+  }
+
+  /** Release per-arrow GPU resources; head, tail and face geometry/textures are shared. */
   dispose() {
     this.body.geometry.dispose();
+    this.face?.material.dispose();
     this.mat.dispose();
   }
 
@@ -228,10 +293,12 @@ export class ArrowView {
     this.mat.opacity = 1;
     this.flashT = this.glowT = 0;
     this.mat.emissive.setRGB(0, 0, 0);
+    this.updateFace(0, false);
     this.layout();
   }
 
-  update(dt: number) {
+  update(dt: number, animateFaces = true) {
+    if (this.state === 'gone') return;
     let moved = false;
     if (this.state === 'exiting') {
       this.speed += dt * 16;
@@ -256,7 +323,8 @@ export class ArrowView {
       }
       moved = true;
     }
-    if (moved) this.layout();
+    if (moved && this.state !== 'gone') this.layout();
+    this.updateFace(dt, animateFaces);
 
     // Feedback: a terracotta pulse when blocking, a soft colour pulse for hints.
     const e = this.mat.emissive.setRGB(0, 0, 0);
