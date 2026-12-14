@@ -89,3 +89,31 @@ Import the GitHub repo at vercel.com/new; it detects Vite (build `npm run build`
 - Finish a level in each mode: only that mode advances. Restart or New Game in one mode must leave the other mode's save intact.
 - In a fresh browser, select Play at level 1: the guide points to a clear arrow. Clear two arrows or press Skip, then reload; the guide should not appear automatically again. How to Play → Guide Me should restart it without changing the puzzle.
 - Rotate and zoom to an extreme position, then press Reset View. Test narrow phone screens and landscape rotation: the whole cube should fit. Trigger a hint facing the opposite direction; the camera must rotate around the cube without passing through it.
+
+## Daily puzzles and progress
+
+Daily mode uses a fixed medium-difficulty generator (v1), seeded by the UTC calendar date. A different puzzle becomes available at midnight UTC everywhere. Unlike the legacy numbered levels, the daily generator uses a deterministic Fisher–Yates shuffle so browser sorting algorithms cannot change the puzzle. It has three hearts and three undos per attempt; retries are unlimited. Each date has its own save slot. An active attempt retains its date until the player returns to the menu or reloads; completion counts for the date the attempt started. Completing a date records it once; the completed puzzle cannot be played again that day. Challenge and Zen are independent.
+
+My Progress displays unique completed dates, current and longest daily streaks, a 14-day UTC calendar, and cleared campaign levels in the current Challenge and Zen runs. A streak remains active through the following day until that day is missed. Future-dated records are excluded from statistics. All data is local to the device, not synchronized between devices. Resetting a campaign resets only its own current-run count, not daily history.
+
+### Daily regression checks
+
+- Confirm two browsers generate the same daily layout for the same UTC date and a different layout the next day. Check reverse-order removal remains valid.
+- Switch between all three modes after making moves. Reload, restart and retry Daily; confirm campaign saves remain intact. Spend three undos in Daily and verify the fourth is unavailable.
+- Complete Daily, reopen the menu and reload. It must show Completed and count the date once. Switch modes and back. Try a new date and verify its own save and completion.
+- Cross midnight UTC during a puzzle; completion counts for the start date, then the menu offers the next date. Miss a day and verify the streak resets, but longest streak and total are preserved.
+- Open My Progress on a narrow phone and with light/dark appearance. Check calendar labels and campaign reset behavior.
+
+Run the pure calendar and puzzle generator tests with `npm test` (Node 22.6+ with type stripping support). Full browser/device validation remains separate.
+
+## Practice and cube materials
+
+Practice is a separate fixed-difficulty campaign. Select Easy, Medium, Hard, Expert or Extreme from the menu. Each difficulty has its own versioned puzzle sequence, save and level counter. Practice uses three hearts and three undos per attempt. Restart and New Game affect only that practice tier. Practice does not count toward daily or numbered campaign statistics.
+
+Settings → Cube material offers Classic paper (the default), Garden hedge, Warm wood, Soft stone and Frosted glass. These are procedural surface textures, including an opaque frosted-glass effect, not new 3D models. Each adapts to light/dark appearance and the grid toggle. The selected material is shared across modes, saved locally and can be changed mid-puzzle without altering occupancy, geometry or saved progress. No extra image downloads are needed.
+
+### Practice and materials checks
+
+- Choose each of the five Practice tiers, clear arrows, switch between tiers and reload. Verify independent levels and saves; switching to Challenge, Zen or Daily does not reset them. Test three-heart and three-undo rules and completion in Practice.
+- New Game resets only the selected Practice tier. Verify all other modes retain progress.
+- In each material, switch appearance and grid on/off, rotate and select arrows, then reload. Check arrow legibility at Extreme difficulty with all color palettes. Classic paper should look unchanged. Profile texture updates on mobile.

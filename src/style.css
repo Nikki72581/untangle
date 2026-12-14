@@ -292,3 +292,32 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   .guide h2 { font-size: 15px; }
   .menu-logo { width: 52px; height: 52px; margin-bottom: 9px; }
 }
+
+/* Daily puzzle and local progress dashboard. */
+.mode-picker button { padding-inline: 12px; }
+.menu-btn:disabled { opacity: .65; cursor: default; }
+.stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; margin-top: 16px; }
+.stat-grid > div { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 2px; border: 1px solid var(--line); border-radius: 12px; }
+.stat-grid strong { font-size: 30px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stat-grid span { color: var(--muted); font-size: 10px; letter-spacing: .05em; font-weight: 700; }
+.campaign-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.calendar-label { margin: 20px 0 8px; }
+.daily-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; width: 100%; }
+.calendar-day { display: grid; place-items: center; aspect-ratio: 1; border-radius: 8px; color: var(--muted); background: var(--bar); font-size: 15px; font-weight: 700; border: 2px solid transparent; }
+.calendar-day.complete { background: #a6c2ac; color: #263c30; }
+.calendar-day.today { border-color: var(--accent); }
+
+/* Four modes and independent practice tiers. */
+.mode-picker { max-width: 100%; flex-wrap: wrap; justify-content: center; }
+.mode-picker button { padding-inline: 8px; letter-spacing: .05em; }
+.practice-picker { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin: 10px 0 0; font-size: 16px; font-weight: 700; }
+.practice-picker[hidden] { display: none; }
+.practice-picker select { font: inherit; font-size: 15px; color: var(--ink); background: var(--frame); border: 1px solid var(--btn-line); border-radius: 10px; padding: 7px 10px; }
+.practice-picker + .menu-buttons { margin-top: 15px; }
+.material-choice { flex-direction: row; align-items: center; gap: 7px; min-height: 42px; }
+.material-swatch { width: 28px; height: 28px; flex: none; border: 1px solid var(--line); border-radius: 7px; }
+.material-paper { background: #fffaf3; }
+.material-garden { background: radial-gradient(ellipse at 28% 30%, #a6bf89 0 23%, transparent 24%), radial-gradient(ellipse at 70% 70%, #78985d 0 27%, transparent 28%), #c5d9ac; background-size: 12px 12px; }
+.material-wood { background: repeating-linear-gradient(8deg, #e3c8a6 0 4px, #cba67e 5px, #e3c8a6 7px); }
+.material-stone { background: radial-gradient(circle, #a2a59d 0 1px, transparent 2px), #d5d5cf; background-size: 6px 7px; }
+.material-frost { background: linear-gradient(135deg, #f6ffff, #a7c8cf); }

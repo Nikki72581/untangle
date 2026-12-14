@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ArrowView } from './arrow';
-import { Theme, buildCube } from './board';
+import { Theme, buildCube, MATERIALS, materialById } from './board';
 import { cellKey } from './cube';
 import { setupPwa } from './pwa';
 import { PALETTES, arrowColor, paletteById } from './palettes';
-import { ArrowDef, Level, findBlocker, generateLevel, occupancy } from './level';
+import { ArrowDef, Level, findBlocker, generateLevel, generateDailyLevel, generatePracticeLevel, occupancy } from './level';
+import { completedDates, dailyDate, dailyStats } from './daily';
+import type { Difficulty } from './level';
 
 const MAX_HEARTS = 3;
 /** On-screen width of the cube in world units, whatever its grid size. */
@@ -21,6 +23,11 @@ const MODE_KEY = 'untangle.mode';
 const GUIDE_KEY = 'untangle.guideSeen';
 const ZEN_LEVEL_KEY = 'untangle.zen.level';
 const ZEN_SAVE_KEY = 'untangle.zen.save';
+const DAILY_COMPLETED_KEY = 'untangle.daily.v1.completed';
+const PRACTICE_DIFFICULTY_KEY = 'untangle.practice.difficulty';
+const MATERIAL_KEY = 'untangle.material';
+const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard', 'expert', 'extreme'];
+const practiceDifficulty = (value: string | null): Difficulty => DIFFICULTIES.find(d => d === value) ?? 'easy';
 const HINT_TEXT = 'DRAG TO TURN · TAP AN ARROW · IT SLIDES WHERE IT POINTS';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -29,7 +36,7 @@ const HEART_SVG =
 
 type Move = { kind: 'exit'; id: number; hearts: number } | { kind: 'hit'; hearts: number };
 type ThemePref = 'auto' | 'light' | 'dark';
-type PlayMode = 'challenge' | 'zen';
+type PlayMode = 'challenge' | 'zen' | 'daily' | 'practice';
 
 /** An in-progress level, saved after every move and when the app is closed. */
 interface Save {
@@ -81,7 +88,14 @@ class Game {
   private undosLeft = MAX_UNDOS;
   private history: Move[] = [];
   private over = false;
-  private mode: PlayMode = store.read(MODE_KEY) === 'zen' ? 'zen' : 'challenge';
+  private mode: PlayMode = (() => {
+    const mode = store.read(MODE_KEY);
+    return mode === 'zen' || mode === 'daily' || mode === 'practice' ? mode : 'challenge';
+  })();
+  private practiceTier = practiceDifficulty(store.read(PRACTICE_DIFFICULTY_KEY));
+  private material = materialById(store.read(MATERIAL_KEY));
+  private dailyDay = dailyDate();
+  private completed = new Set(completedDates(store.get<unknown>(DAILY_COMPLETED_KEY)));
   private guideStep = 0;
   private guideSeen = store.read(GUIDE_KEY) === 'yes';
   private themePref: ThemePref = (() => {
@@ -128,6 +142,10 @@ class Game {
     // Save when switching away or closing, so the camera angle is kept too.
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
     addEventListener('pagehide', () => this.save());
+    // Refresh an already-open daily menu across midnight without interrupting play.
+    window.setInterval(() => {
+      if (this.mode === 'daily' && !this.over && !$('menu').hidden && !$('menuMain').hidden && this.dailyDay !== dailyDate()) this.openMenu();
+    }, 15000);
     this.renderer.setAnimationLoop(() => this.tick());
   }
 
@@ -148,25 +166,57 @@ class Game {
     document.querySelectorAll('#segTheme button').forEach((b) =>
       b.classList.toggle('on', (b as HTMLElement).dataset.v === this.themePref));
     this.ambient.intensity = dark ? 1.25 : 1.3;
-    this.cube?.setLook(t, this.showGrid);
+    this.cube?.setLook(t, this.showGrid, this.material.id);
   }
 
   // ---------- level and mode ----------
 
   // Keep the original keys for Challenge so existing saves continue to work.
-  private levelKey() { return this.mode === 'zen' ? ZEN_LEVEL_KEY : LEVEL_KEY; }
-  private saveKey() { return this.mode === 'zen' ? ZEN_SAVE_KEY : SAVE_KEY; }
+  private levelKey() {
+    return this.mode === 'practice' ? `untangle.practice.v1.${this.practiceTier}.level` : this.mode === 'zen' ? ZEN_LEVEL_KEY : LEVEL_KEY;
+  }
+  private saveKey() {
+    return this.mode === 'daily' ? 'untangle.daily.v1.save.' + this.dailyDay : this.mode === 'practice' ? `untangle.practice.v1.${this.practiceTier}.save` : this.mode === 'zen' ? ZEN_SAVE_KEY : SAVE_KEY;
+  }
+
+  private refreshCompletions() {
+    for (const date of completedDates(store.get<unknown>(DAILY_COMPLETED_KEY))) this.completed.add(date);
+  }
+
+  private dailyComplete() { return this.mode === 'daily' && this.completed.has(this.dailyDay); }
+
+  private recordDailyCompletion() {
+    this.refreshCompletions();
+    this.completed.add(this.dailyDay);
+    store.set(DAILY_COMPLETED_KEY, [...this.completed].sort());
+  }
 
   private loadModeProgress() {
+    if (this.mode === 'daily') {
+      this.dailyDay = dailyDate();
+      this.refreshCompletions();
+      this.loadLevel(Number(this.dailyDay.replaceAll('-', '')), true);
+      return;
+    }
     const savedLevel = Number(store.read(this.levelKey()));
     this.loadLevel(Number.isSafeInteger(savedLevel) && savedLevel > 0 ? savedLevel : 1, true);
   }
 
   private switchMode(mode: PlayMode) {
-    if (this.over || this.mode === mode) return;
+    if (this.over) return;
+    if (this.mode === mode) { if (mode === 'daily') this.openMenu(); return; }
     this.save();
     this.mode = mode;
     store.write(MODE_KEY, mode);
+    this.loadModeProgress();
+    this.openMenu();
+  }
+
+  private setPracticeTier(tier: Difficulty) {
+    if (this.mode !== 'practice' || this.over || tier === this.practiceTier) return;
+    this.save();
+    this.practiceTier = tier;
+    store.write(PRACTICE_DIFFICULTY_KEY, tier);
     this.loadModeProgress();
     this.openMenu();
   }
@@ -177,8 +227,8 @@ class Game {
     clearTimeout(this.hintCooldown);
     $('hintBtn').classList.remove('cooling');
     $<HTMLButtonElement>('hintBtn').disabled = false;
-    this.level = generateLevel(n);
-    store.write(this.levelKey(), String(n));
+    this.level = this.mode === 'daily' ? generateDailyLevel(this.dailyDay) : this.mode === 'practice' ? generatePracticeLevel(n, this.practiceTier) : generateLevel(n);
+    if (this.mode !== 'daily') store.write(this.levelKey(), String(n));
     if (!restore) store.remove(this.saveKey());
 
     for (const view of this.views) view.dispose();
@@ -201,7 +251,7 @@ class Game {
     const { N, arrows } = this.level;
     // Bigger grids are scaled down so the cube stays the same size and the arrows get smaller.
     this.root.scale.setScalar(CUBE_SIZE / N);
-    this.cube = buildCube(N, CUBE_SIZE, this.theme(), this.showGrid);
+    this.cube = buildCube(N, CUBE_SIZE, this.theme(), this.showGrid, this.material.id);
     this.root.add(this.cube.core);
     this.scene.add(this.cube.shadow);
 
@@ -215,7 +265,9 @@ class Game {
     this.controls.minDistance = CUBE_SIZE * (N > 6 ? 1.2 : 1.4);
     this.resetCamera();
 
-    if (restore) this.restore();
+    if (this.dailyComplete()) {
+      for (const view of this.views) { this.removed.add(view.def.id); view.hide(); }
+    } else if (restore) this.restore();
 
     $('done').hidden = true;
     this.setHint(HINT_TEXT);
@@ -227,7 +279,7 @@ class Game {
   // ---------- saving ----------
 
   private save() {
-    if (this.over) return;
+    if (this.over || this.dailyComplete()) return;
     const c = this.camera.position;
     store.set(this.saveKey(), {
       v: SAVE_VERSION, level: this.level.number, count: this.level.arrows.length,
@@ -319,11 +371,20 @@ class Game {
         this.over = true;
         // Move on now, so closing the app on the "complete" card still lands on the next level.
         store.remove(this.saveKey());
-        store.write(this.levelKey(), String(this.level.number + 1));
         if (this.guideStep) this.finishGuide();
-        this.doneTimer = window.setTimeout(() => this.showDone(this.mode === 'zen' ? 'ZEN · COMPLETE' : `${this.level.difficulty.toUpperCase()} · COMPLETE`, `Level ${this.level.number}`,
-          `All ${this.level.arrows.length} arrows found their way out.`, 'NEXT LEVEL',
-          () => this.loadLevel(this.level.number + 1)), 1000);
+        if (this.mode === 'daily') {
+          this.recordDailyCompletion();
+          const stats = dailyStats([...this.completed]);
+          const day = this.dailyDay;
+          this.doneTimer = window.setTimeout(() => this.showDone('DAILY · COMPLETE', 'A moment of calm',
+            `${day} · ${stats.current} day streak. A new puzzle arrives at midnight UTC.`, 'BACK TO MENU',
+            () => { this.loadModeProgress(); this.openMenu(); }), 1000);
+        } else {
+          store.write(this.levelKey(), String(this.level.number + 1));
+          this.doneTimer = window.setTimeout(() => this.showDone(this.mode === 'zen' ? 'ZEN · COMPLETE' : `${this.level.difficulty.toUpperCase()} · COMPLETE`, `Level ${this.level.number}`,
+            `All ${this.level.arrows.length} arrows found their way out.`, 'NEXT LEVEL',
+            () => this.loadLevel(this.level.number + 1)), 1000);
+        }
       }
     } else {
       view.bump(blocker.index + 0.3);
@@ -351,7 +412,7 @@ class Game {
   }
 
   private undo() {
-    if (!this.canPlay() || (this.mode === 'challenge' && this.undosLeft <= 0)) return;
+    if (!this.canPlay() || (this.mode !== 'zen' && this.undosLeft <= 0)) return;
     const move = this.history.pop();
     if (!move) return;
     if (move.kind === 'exit') {
@@ -359,7 +420,7 @@ class Game {
       this.views[move.id].reset();
     }
     this.hearts = move.hearts;
-    if (this.mode === 'challenge') this.undosLeft--;
+    if (this.mode !== 'zen') this.undosLeft--;
     this.setHint(HINT_TEXT);
     this.updateHUD();
     this.save();
@@ -429,7 +490,7 @@ class Game {
   // ---------- input ----------
 
   private canPlay() {
-    return !this.over && $('menu').hidden && $('done').hidden && $('installSheet').hidden;
+    return !this.over && !this.dailyComplete() && $('menu').hidden && $('done').hidden && $('installSheet').hidden;
   }
 
   private setupInput() {
@@ -492,39 +553,90 @@ class Game {
   // ---------- UI ----------
 
   private showPane(id: string) {
-    for (const p of ['menuMain', 'menuSettings', 'menuGames', 'menuConfirm', 'menuHelp']) $(p).hidden = p !== id;
+    for (const p of ['menuMain', 'menuSettings', 'menuGames', 'menuConfirm', 'menuHelp', 'menuStats']) $(p).hidden = p !== id;
   }
 
   /** The title screen at launch and the pause screen during play (like Sandfall's). */
   private openMenu() {
     if (this.over) return;
+    if (this.mode === 'daily' && this.dailyDay !== dailyDate()) {
+      this.save();
+      this.loadModeProgress();
+    } else if (this.mode === 'daily' && !this.dailyComplete()) {
+      this.refreshCompletions();
+      if (this.dailyComplete()) this.loadModeProgress();
+    }
     const started = this.history.length > 0 || this.undosLeft < MAX_UNDOS;
     const pct = Math.round((this.removed.size / this.level.arrows.length) * 100);
     $('mContinueLabel').textContent = started ? 'CONTINUE' : 'PLAY';
     $('mContinueSub').textContent = started ? `${this.levelLabel()} · ${pct}%` : this.levelLabel();
-    $('mRestart').hidden = !started;
-    $('confirmTitle').textContent = `Start ${this.mode === 'zen' ? 'Zen' : 'Challenge'} over from level 1?`;
-    $('confirmText').textContent = `Only your ${this.mode === 'zen' ? 'Zen' : 'Challenge'} progress will be reset.`;
+    const daily = this.mode === 'daily';
+    const complete = this.dailyComplete();
+    $('mRestart').hidden = !started || complete;
+    const practice = this.mode === 'practice';
+    $('mNew').hidden = daily;
+    $('practicePicker').hidden = !practice;
+    $<HTMLSelectElement>('practiceTier').value = this.practiceTier;
+    $<HTMLButtonElement>('mContinue').disabled = complete;
+    $<HTMLButtonElement>('guideStart').disabled = complete;
+    if (complete) {
+      $('mContinueLabel').textContent = 'COMPLETED';
+      $('mContinueSub').textContent = 'A new puzzle at midnight UTC';
+    }
+    const run = practice ? `${this.practiceTier} Practice` : this.mode === 'zen' ? 'Zen' : 'Challenge';
+    $('confirmTitle').textContent = `Start ${run} over from level 1?`;
+    $('confirmText').textContent = `Only your ${run} progress will be reset.`;
     document.querySelectorAll<HTMLButtonElement>('#modePicker button').forEach((b) => {
       const active = b.dataset.mode === this.mode;
       b.classList.toggle('on', active);
       b.setAttribute('aria-pressed', String(active));
     });
-    $('modeDescription').textContent = this.mode === 'zen' ? 'No lives to lose. No limits on undo.' : 'Three hearts and three undos per level.';
+    $('modeDescription').textContent = daily ? `${this.dailyDay} · One shared puzzle a day (UTC).` : practice ? 'Choose a difficulty. Each tier saves separately.' : this.mode === 'zen' ? 'No lives to lose. No limits on undo.' : 'Three hearts and three undos per level.';
     this.showPane('menuMain');
     $('menu').hidden = false;
   }
 
+  private showStats() {
+    this.refreshCompletions();
+    const stats = dailyStats([...this.completed]);
+    $('statTotal').textContent = String(stats.total);
+    $('statCurrent').textContent = String(stats.current);
+    $('statLongest').textContent = String(stats.longest);
+    const campaign = (key: string) => {
+      const n = Number(store.read(key));
+      return String(Number.isSafeInteger(n) && n > 0 ? n - 1 : 0);
+    };
+    // For the active campaign, use live progress if storage is unavailable.
+    $('statChallenge').textContent = this.mode === 'challenge' ? String(this.level.number - 1) : campaign(LEVEL_KEY);
+    $('statZen').textContent = this.mode === 'zen' ? String(this.level.number - 1) : campaign(ZEN_LEVEL_KEY);
+    const calendar = $('dailyCalendar');
+    calendar.replaceChildren();
+    for (const day of stats.calendar) {
+      const cell = document.createElement('span');
+      cell.className = 'calendar-day' + (day.complete ? ' complete' : '') + (day.today ? ' today' : '');
+      cell.textContent = day.date.slice(8);
+      cell.title = `${day.date} · ${day.complete ? 'Completed' : 'Not completed'}`;
+      cell.setAttribute('aria-label', cell.title + (day.today ? ' · Today' : ''));
+      cell.setAttribute('role', 'listitem');
+      calendar.append(cell);
+    }
+    this.showPane('menuStats');
+  }
+
   private setupUI() {
-    const close = () => ($('menu').hidden = true);
+    const close = () => { if (!this.dailyComplete()) $('menu').hidden = true; else this.showPane('menuMain'); };
 
     $('menuBtn').addEventListener('click', () => this.openMenu());
     $('mContinue').addEventListener('click', () => {
+      if (this.mode === 'daily' && this.dailyDay !== dailyDate()) this.openMenu();
+      if (this.dailyComplete()) return;
       close();
-      if (!this.guideSeen && !this.guideStep && this.level.number === 1 && this.history.length === 0) this.startGuide();
+      if ((this.mode === 'challenge' || this.mode === 'zen') && !this.guideSeen && !this.guideStep && this.level.number === 1 && this.history.length === 0) this.startGuide();
     });
     document.querySelectorAll<HTMLButtonElement>('#modePicker button').forEach((b) =>
-      b.addEventListener('click', () => this.switchMode(b.dataset.mode === 'zen' ? 'zen' : 'challenge')));
+      b.addEventListener('click', () => this.switchMode(b.dataset.mode === 'practice' ? 'practice' : b.dataset.mode === 'daily' ? 'daily' : b.dataset.mode === 'zen' ? 'zen' : 'challenge')));
+    $<HTMLSelectElement>('practiceTier').addEventListener('change', (event) => this.setPracticeTier(practiceDifficulty((event.target as HTMLSelectElement).value)));
+    $('mStats').addEventListener('click', () => this.showStats());
     $('mHelp').addEventListener('click', () => this.showPane('menuHelp'));
     $('guideStart').addEventListener('click', () => { close(); this.startGuide(); });
     $('guideSkip').addEventListener('click', () => this.finishGuide());
@@ -559,6 +671,28 @@ class Game {
         this.updateSettings();
       }));
 
+    const materialList = $('materialList');
+    for (const material of MATERIALS) {
+      const button = document.createElement('button');
+      button.className = 'palette material-choice';
+      button.dataset.id = material.id;
+      button.setAttribute('aria-pressed', 'false');
+      const swatch = document.createElement('span');
+      swatch.className = `material-swatch material-${material.id}`;
+      swatch.setAttribute('aria-hidden', 'true');
+      const name = document.createElement('span');
+      name.className = 'palette-name';
+      name.textContent = material.name;
+      button.append(swatch, name);
+      button.addEventListener('click', () => {
+        this.material = material;
+        store.write(MATERIAL_KEY, material.id);
+        this.applyTheme();
+        this.updateSettings();
+      });
+      materialList.append(button);
+    }
+
     // One button per colour theme, with a preview of its colours.
     const list = $('paletteList');
     for (const p of PALETTES) {
@@ -586,6 +720,11 @@ class Game {
 
   /** Reflect the grid and colour-theme choices in the Settings pane. */
   private updateSettings() {
+    document.querySelectorAll<HTMLElement>('#materialList button').forEach((button) => {
+      const selected = button.dataset.id === this.material.id;
+      button.classList.toggle('on', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
     document.querySelectorAll<HTMLElement>('#segGrid button').forEach((b) =>
       b.classList.toggle('on', (b.dataset.v === 'on') === this.showGrid));
     document.querySelectorAll<HTMLElement>('#paletteList .palette').forEach((b) => {
@@ -611,16 +750,18 @@ class Game {
     $('barFill').parentElement?.setAttribute('aria-valuenow', String(pct));
     const zen = this.mode === 'zen';
     $('hearts').setAttribute('aria-label', zen ? 'Zen mode: unlimited mistakes' : `${this.hearts} of ${MAX_HEARTS} hearts left`);
-    if (this.over) $<HTMLButtonElement>('hintBtn').disabled = true;
+    if (this.over || this.dailyComplete()) $<HTMLButtonElement>('hintBtn').disabled = true;
     $('hearts').innerHTML = zen ? '<span class="zen-mark" aria-hidden="true">∞</span>' : Array.from({ length: MAX_HEARTS }, () => HEART_SVG).join('');
     document.querySelectorAll('.heart').forEach((h, i) => h.classList.toggle('lost', i >= this.hearts));
     $('undoCount').textContent = zen ? '∞' : String(this.undosLeft);
     $('undoBtn').setAttribute('aria-label', zen ? 'Undo last cleared arrow (unlimited)' : `Undo the last move (${this.undosLeft} left)`);
-    $<HTMLButtonElement>('undoBtn').disabled = (!zen && this.undosLeft <= 0) || this.history.length === 0 || this.over;
+    $<HTMLButtonElement>('undoBtn').disabled = (!zen && this.undosLeft <= 0) || this.history.length === 0 || this.over || this.dailyComplete();
   }
 
   /** e.g. "LEVEL 7 · HARD" */
   private levelLabel() {
+    if (this.mode === 'daily') return `DAILY · ${this.dailyDay}`;
+    if (this.mode === 'practice') return `PRACTICE ${this.level.number} · ${this.practiceTier.toUpperCase()}`;
     return `${this.mode === 'zen' ? 'ZEN · ' : ''}LEVEL ${this.level.number} · ${this.level.difficulty.toUpperCase()}`;
   }
 
