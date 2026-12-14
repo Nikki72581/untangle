@@ -11,11 +11,12 @@ import { completedDates, dailyDate, dailyStats } from './daily';
 import type { Difficulty } from './level';
 import { Feedback } from './feedback';
 import { Effects } from './effects';
+import { BASE_HEARTS, BASE_UNDOS, MAX_BONUS_HEARTS, MAX_BONUS_UNDOS, RunRewards, failLevel, finishLevel, parseRewards, rewardMessage } from './rewards';
 
-const MAX_HEARTS = 3;
+const MAX_HEARTS = BASE_HEARTS;
 /** On-screen width of the cube in world units, whatever its grid size. */
 const CUBE_SIZE = 3;
-const MAX_UNDOS = 3;
+const MAX_UNDOS = BASE_UNDOS;
 const LEVEL_KEY = 'untangle.level';
 const THEME_KEY = 'untangle.theme';
 const SAVE_KEY = 'untangle.save';
@@ -55,6 +56,11 @@ interface Save {
   removed: number[];
   hearts: number;
   undosLeft: number;
+  /** Hearts and undos this level started with, including bonuses. Missing in older saves. */
+  maxHearts?: number;
+  maxUndos?: number;
+  /** No blocked tap yet this level. Missing in older saves. */
+  clean?: boolean;
   history: Move[];
   cam: [number, number, number];
   at: number;
@@ -99,6 +105,10 @@ class Game {
   private removed = new Set<number>();
   private hearts = MAX_HEARTS;
   private undosLeft = MAX_UNDOS;
+  private maxHearts = MAX_HEARTS;
+  private maxUndos = MAX_UNDOS;
+  /** True until the player makes a blocked tap this level (undo does not wash it out). */
+  private clean = true;
   private history: Move[] = [];
   private over = false;
   private mode: PlayMode = (() => {
@@ -215,6 +225,19 @@ class Game {
     return this.mode === 'daily' ? 'untangle.daily.v1.save.' + this.dailyDay : this.mode === 'practice' ? `untangle.practice.v1.${this.practiceTier}.save` : this.mode === 'zen' ? ZEN_SAVE_KEY : SAVE_KEY;
   }
 
+  /** Bonus hearts and perfect streaks are kept per run: Challenge and each Practice tier. */
+  private rewardsKey() {
+    return this.mode === 'challenge' ? 'untangle.rewards.v1.challenge' : this.mode === 'practice' ? `untangle.rewards.v1.practice.${this.practiceTier}` : null;
+  }
+  private rewards(): RunRewards {
+    const key = this.rewardsKey();
+    return parseRewards(key ? store.get<unknown>(key) : null);
+  }
+  private setRewards(r: RunRewards) {
+    const key = this.rewardsKey();
+    if (key) store.set(key, r);
+  }
+
   private refreshCompletions() {
     for (const date of completedDates(store.get<unknown>(DAILY_COMPLETED_KEY))) this.completed.add(date);
   }
@@ -282,8 +305,12 @@ class Game {
     this.views = [];
     this.removed.clear();
     this.history = [];
-    this.hearts = MAX_HEARTS;
-    this.undosLeft = MAX_UNDOS;
+    const bank = this.rewards();
+    this.maxHearts = MAX_HEARTS + bank.bonusHearts;
+    this.maxUndos = MAX_UNDOS + bank.bonusUndos;
+    this.hearts = this.maxHearts;
+    this.undosLeft = this.maxUndos;
+    this.clean = true;
     this.over = false;
 
     const { N, arrows } = this.level;
@@ -324,6 +351,7 @@ class Game {
     store.set(this.saveKey(), {
       v: SAVE_VERSION, level: this.level.number, count: this.level.arrows.length,
       removed: [...this.removed], hearts: this.hearts, undosLeft: this.undosLeft,
+      maxHearts: this.maxHearts, maxUndos: this.maxUndos, clean: this.clean,
       history: this.history, cam: [c.x, c.y, c.z], at: Date.now(),
     } satisfies Save);
   }
@@ -332,9 +360,14 @@ class Game {
     const s = store.get<Save>(this.saveKey());
     if (!s || s.v !== SAVE_VERSION || s.level !== this.level.number || s.count !== this.level.arrows.length) return null;
     const validId = (id: number) => Number.isInteger(id) && id >= 0 && id < this.level.arrows.length;
-    const validHearts = (h: number) => Number.isInteger(h) && h > 0 && h <= MAX_HEARTS;
+    const maxHearts = s.maxHearts ?? MAX_HEARTS;
+    const maxUndos = s.maxUndos ?? MAX_UNDOS;
+    if (!Number.isInteger(maxHearts) || maxHearts < MAX_HEARTS || maxHearts > MAX_HEARTS + MAX_BONUS_HEARTS ||
+        !Number.isInteger(maxUndos) || maxUndos < MAX_UNDOS || maxUndos > MAX_UNDOS + MAX_BONUS_UNDOS ||
+        (s.clean !== undefined && typeof s.clean !== 'boolean')) return null;
+    const validHearts = (h: number) => Number.isInteger(h) && h > 0 && h <= maxHearts;
     if (!Array.isArray(s.removed) || !s.removed.every(validId) || new Set(s.removed).size !== s.removed.length || s.removed.length >= s.count ||
-        !validHearts(s.hearts) || !Number.isInteger(s.undosLeft) || s.undosLeft < 0 || s.undosLeft > MAX_UNDOS ||
+        !validHearts(s.hearts) || !Number.isInteger(s.undosLeft) || s.undosLeft < 0 || s.undosLeft > maxUndos ||
         !Array.isArray(s.history) || !s.history.every((move) => move && validHearts(move.hearts) &&
           (move.kind === 'hit' || (move.kind === 'exit' && validId(move.id)))) ||
         !Array.isArray(s.cam) || s.cam.length !== 3 || !s.cam.every(Number.isFinite)) return null;
@@ -350,9 +383,12 @@ class Game {
       this.removed.add(id);
       this.views[id].hide();
     }
+    this.maxHearts = s.maxHearts ?? MAX_HEARTS;
+    this.maxUndos = s.maxUndos ?? MAX_UNDOS;
     this.hearts = s.hearts;
     this.undosLeft = s.undosLeft;
     this.history = s.history;
+    this.clean = s.clean ?? !s.history.some((move) => move.kind === 'hit');
     const cam = new THREE.Vector3(...s.cam);
     if (cam.lengthSq() > 0) this.camera.position.copy(cam);
   }
@@ -422,8 +458,16 @@ class Game {
             () => { this.loadModeProgress(); this.openMenu(); }), 1000);
         } else {
           store.write(this.levelKey(), String(this.level.number + 1));
-          this.doneTimer = window.setTimeout(() => this.showDone(this.mode === 'zen' ? 'ZEN · COMPLETE' : `${this.level.difficulty.toUpperCase()} · COMPLETE`, `Level ${this.level.number}`,
-            `All ${this.level.arrows.length} pieces found their way out.`, 'NEXT LEVEL',
+          let text = `All ${this.level.arrows.length} pieces found their way out.`;
+          let eyebrow = this.mode === 'zen' ? 'ZEN · COMPLETE' : `${this.level.difficulty.toUpperCase()} · COMPLETE`;
+          if (this.rewardsKey()) {
+            const result = finishLevel(this.rewards(), this.hearts, this.clean);
+            this.setRewards(result.next);
+            text += ' ' + rewardMessage(result);
+            if (result.perfect) eyebrow = `PERFECT · ${eyebrow}`;
+          }
+          this.doneTimer = window.setTimeout(() => this.showDone(eyebrow, `Level ${this.level.number}`,
+            text, 'NEXT LEVEL',
             () => this.loadLevel(this.level.number + 1)), 1000);
         }
       }
@@ -437,12 +481,14 @@ class Game {
       }
       this.history.push({ kind: 'hit', hearts: this.hearts });
       this.hearts--;
+      this.clean = false;
       this.updateHUD();
       document.querySelectorAll('.heart')[this.hearts]?.classList.add('shake');
       this.setHint(this.hearts > 0 ? 'BLOCKED · ANOTHER PIECE IS IN THE WAY' : 'OUT OF HEARTS', true);
       if (this.hearts <= 0) {
         this.over = true;
         store.remove(this.saveKey());
+        if (this.rewardsKey()) this.setRewards(failLevel(this.rewards()));
         this.doneTimer = window.setTimeout(() => this.showDone('OUT OF HEARTS', 'A little tangled', 'Take another look and try again.', 'TRY AGAIN',
           () => this.loadLevel(this.level.number)), 800);
       }
@@ -628,7 +674,7 @@ class Game {
       this.refreshCompletions();
       if (this.dailyComplete()) this.loadModeProgress();
     }
-    const started = this.history.length > 0 || this.undosLeft < MAX_UNDOS;
+    const started = this.history.length > 0 || this.undosLeft < this.maxUndos;
     const pct = Math.round((this.removed.size / this.level.arrows.length) * 100);
     $('mContinueLabel').textContent = started ? 'CONTINUE' : 'PLAY';
     $('mContinueSub').textContent = started ? `${this.levelLabel()} · ${pct}%` : this.levelLabel();
@@ -653,7 +699,7 @@ class Game {
       b.classList.toggle('on', active);
       b.setAttribute('aria-pressed', String(active));
     });
-    $('modeDescription').textContent = daily ? `${this.dailyDay} · One shared puzzle a day (UTC).` : practice ? 'Choose a difficulty. Each tier saves separately.' : this.mode === 'zen' ? 'No lives to lose. No limits on undo.' : 'Three hearts and three undos per level.';
+    $('modeDescription').textContent = daily ? `${this.dailyDay} · One shared puzzle a day (UTC).` : practice ? 'Choose a difficulty. Each tier saves separately and banks its own bonus hearts.' : this.mode === 'zen' ? 'No lives to lose. No limits on undo.' : 'Three hearts and three undos per level. A level with no blocked taps earns a bonus heart.';
     $('menu').hidden = false;
     this.showPane('menuMain');
   }
@@ -863,10 +909,16 @@ class Game {
     $('pct').textContent = `${pct}%`;
     $('barFill').parentElement?.setAttribute('aria-valuenow', String(pct));
     const zen = this.mode === 'zen';
-    $('hearts').setAttribute('aria-label', zen ? 'Zen mode: unlimited mistakes' : `${this.hearts} of ${MAX_HEARTS} hearts left`);
+    const bonus = this.maxHearts - MAX_HEARTS;
+    $('hearts').setAttribute('aria-label', zen ? 'Zen mode: unlimited mistakes'
+      : `${this.hearts} of ${this.maxHearts} hearts left${bonus > 0 ? `, including ${bonus} bonus` : ''}`);
     if (this.over || this.dailyComplete()) $<HTMLButtonElement>('hintBtn').disabled = true;
-    $('hearts').innerHTML = zen ? '<span class="zen-mark" aria-hidden="true">∞</span>' : Array.from({ length: MAX_HEARTS }, () => HEART_SVG).join('');
-    document.querySelectorAll('.heart').forEach((h, i) => h.classList.toggle('lost', i >= this.hearts));
+    $('hearts').innerHTML = zen ? '<span class="zen-mark" aria-hidden="true">∞</span>' : Array.from({ length: this.maxHearts }, () => HEART_SVG).join('');
+    // Bonus hearts sit at the end and are spent first.
+    document.querySelectorAll('.heart').forEach((h, i) => {
+      h.classList.toggle('lost', i >= this.hearts);
+      h.classList.toggle('bonus', i >= MAX_HEARTS);
+    });
     $('undoCount').textContent = zen ? '∞' : String(this.undosLeft);
     $('undoBtn').setAttribute('aria-label', zen ? 'Undo last cleared arrow (unlimited)' : `Undo the last move (${this.undosLeft} left)`);
     $<HTMLButtonElement>('undoBtn').disabled = (!zen && this.undosLeft <= 0) || this.history.length === 0 || this.over || this.dailyComplete();

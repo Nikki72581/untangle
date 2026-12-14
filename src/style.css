@@ -118,6 +118,8 @@ h1 {
 .heart { width: 14px; height: 14px; display: block; transition: transform 0.3s; }
 .heart path { fill: var(--accent); }
 .heart.lost path { fill: var(--line); }
+/* Bonus hearts from perfect levels: outlined so they read as extra, not just colour. */
+.heart.bonus path { stroke: var(--ink, currentColor); stroke-width: 1.6px; }
 .heart.shake { animation: shake 0.4s; }
 
 /* ---------- Board ---------- */
