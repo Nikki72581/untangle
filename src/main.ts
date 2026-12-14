@@ -160,7 +160,7 @@ class Game {
     this.scene.add(this.root);
 
     this.feedback.setSound(store.read(SOUND_KEY) === 'on');
-    this.feedback.setHaptics(store.read(HAPTICS_KEY) === 'on');
+    this.feedback.setHaptics(store.read(HAPTICS_KEY) !== 'off');
     this.setupInput();
     this.setupUI();
     new ResizeObserver(() => this.resize()).observe($('stage'));
