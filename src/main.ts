@@ -739,7 +739,8 @@ class Game {
 
     for (const [id, handler] of [
       ['segSound', (on: boolean) => { this.feedback.setSound(on); store.write(SOUND_KEY, on ? 'on' : 'off'); if (on) this.feedback.play('hint', true); }],
-      ['segHaptics', (on: boolean) => { this.feedback.setHaptics(on); store.write(HAPTICS_KEY, on ? 'on' : 'off'); }],
+      // Turning haptics on gives a sample tap, like the sound preview.
+      ['segHaptics', (on: boolean) => { this.feedback.setHaptics(on); store.write(HAPTICS_KEY, on ? 'on' : 'off'); if (on && !this.reducedMotion.matches) this.feedback.buzz('clear'); }],
       ['segEffects', (on: boolean) => { this.showEffects = on; store.write(EFFECTS_KEY, on ? 'on' : 'off'); this.applyTheme(); }],
     ] as const) {
       document.querySelectorAll<HTMLButtonElement>(`#${id} button`).forEach(b => b.addEventListener('click', () => {
@@ -747,7 +748,9 @@ class Game {
         this.updateSettings();
       }));
     }
-    $('hapticsNote').textContent = this.feedback.hapticsSupported ? 'Vibration is disabled when Reduce Motion is active.' : 'Vibration is not available in this browser.';
+    $('hapticsNote').textContent = !this.feedback.hapticsSupported ? 'Haptics are not available on this device or browser.'
+      : this.feedback.hapticsAreTicks ? 'On iPhone, haptics are a light tap (iOS 18 or later). Off when Reduce Motion is active.'
+      : 'Vibration is disabled when Reduce Motion is active.';
     // One card per theme, with a small illustrated preview of its scenery,
     // cube surface and pieces.
     const lookList = $('lookList');

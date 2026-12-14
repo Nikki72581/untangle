@@ -12,6 +12,38 @@ export const HAPTICS: Record<Cue, number | number[]> = {
   clear: 12, blocked: 24, undo: 10, hint: 8, complete: [15, 45, 20],
 };
 
+/** iPhone fallback: Safari has no vibration API, so cues become one or more
+ * light system ticks instead of patterns. */
+export const IOS_TICKS: Record<Cue, number> = { clear: 1, blocked: 2, undo: 1, hint: 1, complete: 3 };
+const IOS_TICK_GAP = 110; // ms between ticks, so repeated ticks feel separate
+
+/**
+ * Safari on iOS 18+ plays a system haptic tick when an `<input type="checkbox" switch>`
+ * is toggled. This is unofficial (Apple may change it), so it is only used where the
+ * standard vibration API is missing. iPadOS reports a Mac user agent, hence the touch check.
+ */
+export function iosTickSupported(userAgent: string, maxTouchPoints: number) {
+  const ios = /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+  if (!ios) return false;
+  const version = /OS (\d+)_/.exec(userAgent) ?? /Version\/(\d+)/.exec(userAgent);
+  return !!version && Number(version[1]) >= 18;
+}
+
+/** Toggle a hidden switch through its label: Safari answers with a haptic tick. */
+function iosTick() {
+  const label = document.createElement('label');
+  label.setAttribute('aria-hidden', 'true');
+  label.style.display = 'none';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.setAttribute('switch', '');
+  input.tabIndex = -1;
+  label.append(input);
+  document.head.append(label);
+  label.click();
+  label.remove();
+}
+
 export class Feedback {
   private context: AudioContext | null = null;
   private gain: GainNode | null = null;
@@ -19,7 +51,12 @@ export class Feedback {
   sound = false;
   haptics = false;
 
-  get hapticsSupported() { return typeof navigator.vibrate === 'function'; }
+  private readonly vibrates = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+  private readonly ticks = !this.vibrates && typeof navigator !== 'undefined' && iosTickSupported(navigator.userAgent, navigator.maxTouchPoints ?? 0);
+
+  get hapticsSupported() { return this.vibrates || this.ticks; }
+  /** True when haptics are the iPhone's light ticks rather than vibration patterns. */
+  get hapticsAreTicks() { return this.ticks; }
 
   setSound(on: boolean) {
     this.sound = on;
@@ -32,16 +69,14 @@ export class Feedback {
 
   setHaptics(on: boolean) {
     this.haptics = on;
-    if (!on && this.hapticsSupported) {
+    if (!on && this.vibrates) {
       try { navigator.vibrate(0); } catch { /* optional API */ }
     }
   }
 
   /** Only called from a user gesture, including the explicit settings preview. */
   play(cue: Cue, reduceMotion: boolean) {
-    if (this.haptics && !reduceMotion && this.hapticsSupported && !document.hidden) {
-      try { navigator.vibrate(HAPTICS[cue]); } catch { /* optional API */ }
-    }
+    if (this.haptics && !reduceMotion && !document.hidden) this.buzz(cue);
     if (!this.sound || document.hidden) return;
     try {
       if (!this.context) {
@@ -64,6 +99,17 @@ export class Feedback {
       }
       this.tone(cue, context);
     } catch { /* unavailable audio must never interrupt gameplay */ }
+  }
+
+  /** Vibrate (Android) or tick (iPhone). Haptics must never interrupt gameplay. */
+  buzz(cue: Cue) {
+    try {
+      if (this.vibrates) navigator.vibrate(HAPTICS[cue]);
+      else if (this.ticks) {
+        iosTick();
+        for (let i = 1; i < IOS_TICKS[cue]; i++) setTimeout(() => { try { iosTick(); } catch { /* optional */ } }, i * IOS_TICK_GAP);
+      }
+    } catch { /* optional API */ }
   }
 
   private tone(cue: Cue, context: AudioContext) {
