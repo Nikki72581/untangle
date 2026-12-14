@@ -135,3 +135,15 @@ The creature skins now use rounder swept bodies, true sculpted segment folds, ta
 ### Compact pieces and faster exits
 
 All three piece styles use a shared 0.75 visual scale for shaft width/thickness, tail caps and the complete head/face assembly. The centerline length is deliberately unchanged so pieces continue to occupy and follow their original cells, including bends. Creature lift is adjusted to match the smaller geometry. Existing cell-based picking remains available. Successful exits use a faster initial velocity and stronger acceleration, with a delayed fade so the piece stays visible as it flies beyond the edge. Blocked moves, hints, undo, difficulty, and saved progress retain their original rules. Check all skins on dense boards, verify cell taps and head/face alignment after switching styles, and compare successful exits and blocked feedback. See tests/piece-motion.test.mjs for scale, timing, integration and opacity checks.
+
+## Sensory and environmental polish
+
+Settings provides independent Sound effects, Haptic feedback and Ambient effects controls. Sound and vibration are off by default; ambient effects are on. Audio consists of short original Web Audio synthesized tones on successful moves, blocked moves, undo, hint and completion. Audio is initialized only on an interaction, and mute silences the master output. Haptics use the optional browser Vibration API; unsupported browsers (including typical iOS Safari/PWA environments) do not vibrate. System Reduce Motion disables haptics and decorative movement, not essential puzzle movement. Ambient effects off also disables floating, hedge deflection and all particle effects. Preferences persist locally.
+
+A small pool of drifting motes surrounds the cube. Successful exits trigger a single localized burst at the edge; Garden uses tiny fluttering leaves, other surfaces use palette-colored motes. Fixed instance capacities bound rendering overhead regardless of puzzle size. Particles cannot be picked or change game rules. All effects reset on level or material changes.
+
+### Sensory regression checks
+
+- Fresh load: no audio or vibration before opt-in. Enable sound, then clear, block, undo, hint and finish a level. Mute during a completion cue and verify silence. Reload and verify preference persists. Try with unavailable Web Audio.
+- Enable haptics on a supported device; verify subtle pulses and no vibration after disabling or with Reduce Motion. On iOS Safari the unavailable control should be disabled with an explanation.
+- Clear a piece near an edge and another with a long exit path. Exactly one burst per successful exit; blocked moves do not emit bursts. Undo and clear again. Try all materials, dark/light, Extreme boards, fast simultaneous exits and camera rotation. Disable Ambient effects or enable Reduce Motion mid-burst; particles vanish and leaves settle. Restart or switch materials: no old particles remain. Check phone frame rate and battery use.
