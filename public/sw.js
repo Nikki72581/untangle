@@ -17,6 +17,7 @@ const CACHE = `untangle-${VERSION}`;
 const CORE = [
   '/', '/manifest.webmanifest', '/favicon.svg',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon.svg',
+  '/icons/games/pour.svg', '/icons/games/sandfall.svg',
 ];
 
 self.addEventListener('install', (event) => {

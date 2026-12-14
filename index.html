@@ -77,6 +77,7 @@
             <button class="menu-btn primary" id="mContinue"><span id="mContinueLabel">CONTINUE</span><small id="mContinueSub"></small></button>
             <button class="menu-btn" id="mRestart">RESTART LEVEL</button>
             <button class="menu-btn" id="mSettings">SETTINGS</button>
+            <button class="menu-btn" id="mGames">MORE GAMES</button>
             <!-- Shown only when the game can be installed and isn't already -->
             <button class="menu-btn" id="installBtn" hidden>INSTALL APP</button>
             <button class="menu-btn quiet" id="mNew">NEW GAME</button>
@@ -102,6 +103,27 @@
             <div class="palettes" id="paletteList" role="radiogroup" aria-label="Arrow colors"></div>
           </div>
           <p class="setting-note">Appearance Auto follows your device. High Contrast colors stay distinct for colorblind players.</p>
+          <button class="menu-btn back" data-back>BACK</button>
+        </div>
+
+        <!-- Links to the sibling games. Keep this list the same in Pour, Sandfall and Untangle. -->
+        <div class="menu-pane" id="menuGames" hidden>
+          <p class="menu-eyebrow">MORE GAMES</p>
+          <div class="games">
+            <a class="game-link" href="https://pour-alpha-blond.vercel.app/">
+              <img src="/icons/games/pour.svg" alt="" />
+              <span><b>Pour</b><small>Sort the colors between bottles</small></span>
+            </a>
+            <a class="game-link" href="https://sandfall-ivory.vercel.app/">
+              <img src="/icons/games/sandfall.svg" alt="" />
+              <span><b>Sandfall</b><small>Send the carts, fill them with sand</small></span>
+            </a>
+            <div class="game-link current" aria-current="page">
+              <img src="/icons/icon.svg" alt="" />
+              <span><b>Untangle</b><small>You're playing it</small></span>
+            </div>
+          </div>
+          <p class="setting-note">Your progress in each game is saved on this device.</p>
           <button class="menu-btn back" data-back>BACK</button>
         </div>
 

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Pour app icon: three bottles in the game's colors on the paper card.
+       Full-bleed square (no transparency) so iOS and Android can round it. -->
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f8f1e7"/>
+      <stop offset="1" stop-color="#f0e2cb"/>
+    </linearGradient>
+    <clipPath id="b1"><path d="M106 150v26c-26 6-38 22-38 44v176a24 24 0 0 0 24 24h60a24 24 0 0 0 24-24V220c0-22-12-38-38-44v-26z"/></clipPath>
+    <clipPath id="b2"><path d="M226 110v26c-26 6-38 22-38 44v216a24 24 0 0 0 24 24h60a24 24 0 0 0 24-24V180c0-22-12-38-38-44v-26z"/></clipPath>
+    <clipPath id="b3"><path d="M346 150v26c-26 6-38 22-38 44v176a24 24 0 0 0 24 24h60a24 24 0 0 0 24-24V220c0-22-12-38-38-44v-26z"/></clipPath>
+  </defs>
+  <rect width="512" height="512" fill="url(#paper)"/>
+  <ellipse cx="256" cy="432" rx="190" ry="14" fill="#5a4628" opacity="0.1"/>
+  <g clip-path="url(#b1)">
+    <rect x="60" y="360" width="130" height="70" fill="#c8473d"/>
+    <rect x="60" y="300" width="130" height="60" fill="#84bfd6"/>
+    <rect x="60" y="248" width="130" height="52" fill="#e6cc5c"/>
+  </g>
+  <g clip-path="url(#b2)">
+    <rect x="180" y="360" width="130" height="70" fill="#7fa24a"/>
+    <rect x="180" y="300" width="130" height="60" fill="#7fa24a"/>
+    <rect x="180" y="240" width="130" height="60" fill="#7fa24a"/>
+    <rect x="180" y="184" width="130" height="56" fill="#7fa24a"/>
+    <rect x="180" y="184" width="130" height="8" fill="#ffffff" opacity="0.2"/>
+  </g>
+  <g clip-path="url(#b3)">
+    <rect x="300" y="360" width="130" height="70" fill="#a98bd3"/>
+    <rect x="300" y="300" width="130" height="60" fill="#c8473d"/>
+  </g>
+  <g fill="none" stroke="#bfae95" stroke-width="7" stroke-linejoin="round">
+    <path d="M106 150v26c-26 6-38 22-38 44v176a24 24 0 0 0 24 24h60a24 24 0 0 0 24-24V220c0-22-12-38-38-44v-26z"/>
+    <path d="M226 110v26c-26 6-38 22-38 44v216a24 24 0 0 0 24 24h60a24 24 0 0 0 24-24V180c0-22-12-38-38-44v-26z"/>
+    <path d="M346 150v26c-26 6-38 22-38 44v176a24 24 0 0 0 24 24h60a24 24 0 0 0 24-24V220c0-22-12-38-38-44v-26z"/>
+  </g>
+  <rect x="226" y="84" width="60" height="34" rx="9" fill="#c99b6d" stroke="#a87b4f" stroke-width="5"/>
+  <g stroke="#ffffff" stroke-width="7" stroke-linecap="round" opacity="0.7">
+    <path d="M86 236v120M206 196v160M326 236v120"/>
+  </g>
+</svg>

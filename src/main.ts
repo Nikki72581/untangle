@@ -356,7 +356,7 @@ class Game {
   // ---------- UI ----------
 
   private showPane(id: string) {
-    for (const p of ['menuMain', 'menuSettings', 'menuConfirm']) $(p).hidden = p !== id;
+    for (const p of ['menuMain', 'menuSettings', 'menuGames', 'menuConfirm']) $(p).hidden = p !== id;
   }
 
   /** The title screen at launch and the pause screen during play (like Sandfall's). */
@@ -377,6 +377,7 @@ class Game {
     $('mContinue').addEventListener('click', close);
     $('mRestart').addEventListener('click', () => { close(); this.loadLevel(this.level.number); });
     $('mSettings').addEventListener('click', () => this.showPane('menuSettings'));
+    $('mGames').addEventListener('click', () => this.showPane('menuGames'));
     $('mNew').addEventListener('click', () => this.showPane('menuConfirm'));
     $('confirmYes').addEventListener('click', () => { close(); this.loadLevel(1); });
     $('menu').querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => this.showPane('menuMain')));
