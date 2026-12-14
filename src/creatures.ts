@@ -8,7 +8,7 @@ export const PIECE_STYLES: { id: PieceStyle; name: string; description: string }
   { id: 'snake', name: 'Little snakes', description: 'Sculpted heads and subtle scales' },
 ];
 export const pieceStyleById = (id: string | null): PieceStyle => PIECE_STYLES.find(s => s.id === id)?.id ?? 'classic';
-export type Expression = 'calm' | 'blink' | 'worried' | 'happy';
+export type Expression = 'calm' | 'blink' | 'worried' | 'happy' | 'curious' | 'sleepy';
 type Creature = Exclude<PieceStyle, 'classic'>;
 
 /** Multiply the chosen palette color with dorsal/ventral shading. The darker
@@ -17,14 +17,14 @@ type Creature = Exclude<PieceStyle, 'classic'>;
 export function skinTone(up: number, detail = 0): [number, number, number] {
   const belly = Math.pow(Math.max(0, -up), 1.4);
   const crown = Math.pow(Math.max(0, up), 1.8);
-  const value = 0.9 + crown * 0.2 - belly * 0.36 + detail;
-  return [value + belly * 0.05, value + belly * 0.015, value - belly * 0.04];
+  const value = 0.92 + crown * 0.18 - belly * 0.28 + detail;
+  return [value + belly * 0.12, value + belly * 0.055, value - belly * 0.035];
 }
 
 /** Where each creature's head sits on the head rig (+Z forward, +Y away from the cube). */
 export const HEAD_PLACEMENT = {
-  snake: { position: [0, 0.048, 0.035], scale: [0.275, 0.22, 0.385] },
-  caterpillar: { position: [0, 0.048, 0.035], scale: [0.285, 0.25, 0.335] },
+  snake: { position: [0, 0.048, 0.035], scale: [0.31, 0.255, 0.365] },
+  caterpillar: { position: [0, 0.048, 0.035], scale: [0.315, 0.285, 0.325] },
 } as const;
 
 type Mound = { at: [number, number, number]; height: number; width: number };
@@ -66,8 +66,8 @@ function headSurface(style: Creature, dir: THREE.Vector3, out = new THREE.Vector
   if (style === 'snake') {
     // Broad jaw behind the eyes, narrowed neck and a defined rounded snout.
     const z = out.z;
-    out.x *= 1 - Math.max(0, z) * 0.32 - Math.max(0, -z) * 0.16;
-    out.y *= 1 - Math.max(0, z) * 0.22;
+    out.x *= 1 - Math.max(0, z) * 0.19 - Math.max(0, -z) * 0.12;
+    out.y *= 1 - Math.max(0, z) * 0.14;
   }
   return out;
 }
@@ -81,36 +81,16 @@ export function shadeSkin(geometry: THREE.BufferGeometry) {
   return geometry;
 }
 
-/** The snout window, as directions (x/z, y/z) from the head's centre. The finer
- * skinFeatureGeometry patch covers it, so the head leaves a hole there. */
-const SNOUT_WINDOW: Record<Creature, { x0: number; x1: number; y0: number; y1: number }> = {
-  snake: { x0: -0.55, x1: 0.55, y0: -0.2, y1: 0.85 },
-  caterpillar: { x0: -0.42, x1: 0.42, y0: -0.05, y1: 0.9 },
-};
-const inSnout = (style: Creature, d: THREE.Vector3) => {
-  const w = SNOUT_WINDOW[style];
-  return d.z > 0.05 && d.x / d.z > w.x0 && d.x / d.z < w.x1 && d.y / d.z > w.y0 && d.y / d.z < w.y1;
-};
-
+// A continuous head surface; facial features are fitted to it, not cut out.
 function headGeometry(style: Creature) {
   const geometry = new THREE.SphereGeometry(1, 40, 28);
   const p = geometry.getAttribute('position');
   const v = new THREE.Vector3();
-  const inside: boolean[] = [];
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
-    inside.push(inSnout(style, v));
     headSurface(style, v, v);
     p.setXYZ(i, v.x, v.y, v.z);
   }
-  // Open the snout so the carved patch (mouth, nostrils) isn't hidden behind it.
-  // Triangles straddling the window edge stay, and the patch overlaps them.
-  const index = geometry.getIndex()!.array;
-  const kept: number[] = [];
-  for (let t = 0; t < index.length; t += 3) {
-    if (!(inside[index[t]] && inside[index[t + 1]] && inside[index[t + 2]])) kept.push(index[t], index[t + 1], index[t + 2]);
-  }
-  geometry.setIndex(kept);
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   return shadeSkin(geometry);
@@ -118,236 +98,211 @@ function headGeometry(style: Creature) {
 export const caterpillarHeadGeometry = headGeometry('caterpillar');
 export const snakeHeadGeometry = headGeometry('snake');
 
-/** Body radius from tail to head. All shapes stay inside a single grid cell. */
+/** All dimensions remain within the existing scaled piece footprint. */
 export function creatureRadius(style: PieceStyle, s: number, length: number) {
   if (style === 'classic') return 0.16;
   const t = Math.min(1, Math.max(0, s) / (style === 'snake' ? Math.min(1.4, length * 0.72) : 0.24));
   const ease = t * t * (3 - 2 * t);
   if (style === 'snake') {
     const neck = Math.max(0, 1 - (length - s) / 0.38);
-    return 0.205 * (0.17 + 0.83 * ease) * (1 - 0.16 * neck);
+    return 0.213 * (0.19 + 0.81 * ease) * (1 - 0.12 * neck);
   }
-  // Full lobes and narrow soft folds, not a chain of intersecting spheres.
   const segment = Math.pow(0.5 + 0.5 * Math.cos(s * Math.PI * 2 / 0.42), 0.65);
-  return (0.157 + 0.069 * segment) * (0.64 + 0.36 * ease);
+  return (0.174 + 0.061 * segment) * (0.64 + 0.36 * ease);
+}
+export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : style === 'snake' ? 0.91 : 1;
+
+const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
+const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const expressions = ['happy', 'worried', 'curious', 'sleepy', 'blink'] as const;
+export const FACE_TARGETS = [...expressions, 'left', 'right', 'up', 'down'] as const;
+export type FaceTarget = typeof FACE_TARGETS[number];
+export type FaceWeights = Record<FaceTarget, number>;
+export type FaceActivity = 'idle' | 'exiting' | 'bump' | 'hint';
+
+export function faceWeights(clock: number, id: number, activity: FaceActivity, animate: boolean): FaceWeights {
+  const weights: FaceWeights = { happy: 0, worried: 0, curious: 0, sleepy: 0, blink: 0, left: 0, right: 0, up: 0, down: 0 };
+  if (activity === 'exiting') weights.happy = 1;
+  else if (activity === 'bump') weights.worried = 1;
+  else if (activity === 'hint') weights.curious = 1;
+  if (!animate) return weights;
+  const seed = id * 1.61803398875;
+  const t = clock + seed;
+  if (activity === 'idle') {
+    // Long, gentle moods with different timing per creature.
+    const mood = ((t % 17) + 17) % 17;
+    const pulse = (a: number, b: number) => ease((mood - a) / 0.7) * ease((b - mood) / 0.7);
+    weights.curious = pulse(2, 5);
+    weights.happy = 0.75 * pulse(7, 10);
+    weights.sleepy = 0.65 * pulse(12, 15);
+  }
+  const period = 3.8 + (id % 7) * 0.27;
+  const blinkPhase = ((t % period) + period) % period;
+  // Blink is a short close-hold-open, and temporarily overrides the mood.
+  const blink = ease(blinkPhase / 0.075) * ease((0.24 - blinkPhase) / 0.105);
+  for (const mood of expressions) weights[mood] *= 1 - blink;
+  weights.blink = blink;
+  // Ease between held gaze directions rather than continuously rolling the eyes.
+  const gazePhase = t / 2.6;
+  const step = Math.floor(gazePhase);
+  const mix = ease((gazePhase - step) / 0.24);
+  const gx = (n: number) => Math.sin(n * 2.39 + seed * 0.37);
+  const gy = (n: number) => Math.cos(n * 1.73 + seed * 0.21) * 0.62;
+  const strength = (1 - blink) * (1 - weights.sleepy * 0.65) * (activity === 'exiting' ? 0.15 : activity === 'bump' ? 0.3 : 0.9);
+  const x = (gx(step - 1) * (1 - mix) + gx(step) * mix) * strength;
+  const y = (gy(step - 1) * (1 - mix) + gy(step) * mix) * strength;
+  weights.left = Math.max(0, -x); weights.right = Math.max(0, x);
+  weights.up = Math.max(0, y); weights.down = Math.max(0, -y);
+  return weights;
 }
 
-export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : style === 'snake' ? 0.86 : 0.96;
-
-const SNAKE_NOSTRIL = { x: 0.054, y: 0.149 };
-const CATERPILLAR_NOSE = { y: 0.178, r: 0.026 };
-const mouthPlacement = (style: Creature) => style === 'snake' ? { y: 0.105, z: 0.398, w: 0.066 } : { y: 0.135, z: 0.348, w: 0.06 };
-const gauss = (d: number, sigma: number) => Math.exp(-(d / sigma) * (d / sigma));
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-
-/** How far to push the skin out (+) or in (-) at a point on the snout, and how
- * much to darken it there (1 = unchanged). Coordinates are head-rig x and y. */
-function sculptSnout(style: Creature, expression: Expression, x: number, y: number): { push: number; shade: number } {
-  const m = mouthPlacement(style);
-  let push = 0;
-  let shade = 1;
-  const w = m.w;
-  const xc = Math.max(-w, Math.min(w, x));
-  const across = 1 - (xc / w) * (xc / w); // 1 at the middle of the mouth, 0 at its corners
-  const beyond = Math.abs(x) - Math.abs(xc); // distance past a corner
-  if (expression === 'worried') {
-    // A small pursed "o": a soft rim around a shadowed opening.
-    const r = Math.hypot(x / 0.016, (y - m.y) / 0.02);
-    const inside = (1 - r) * 0.018; // > 0 inside the opening
-    push += -0.016 * smooth(-0.002, 0.006, inside) + 0.005 * gauss(inside + 0.006, 0.0055);
-    shade *= 1 - 0.75 * smooth(-0.003, 0.006, inside);
-  } else if (expression === 'happy') {
-    // An open smile: a deep crescent between an arched upper lip and a full lower lip.
-    const upper = m.y + 0.01 - 0.012 * across;
-    const lower = m.y + 0.008 - 0.056 * across;
-    const inside = Math.min(upper - y, y - lower) - beyond; // > 0 inside the opening
-    push += -0.02 * smooth(-0.003, 0.009, inside) + 0.0045 * gauss(inside + 0.0065, 0.0058);
-    shade *= 1 - 0.84 * smooth(-0.003, 0.006, inside);
-  } else {
-    // Closed smile: a soft groove with gently rolled lips either side.
-    const curve = m.y + 0.012 - 0.027 * across;
-    const dy = y - curve;
-    const d = Math.hypot(dy, beyond);
-    const fade = gauss(beyond, 0.008);
-    push += -0.009 * gauss(d, 0.008) + (0.0042 * gauss(dy - 0.0135, 0.0085) + 0.0036 * gauss(dy + 0.0145, 0.009)) * fade;
-    shade *= 1 - 0.5 * gauss(d, 0.0075);
-  }
-  // Smiles get dimples at the corners and a slight lift of the cheeks below and beyond them.
-  const cornerY = m.y + 0.012;
-  for (const side of expression === 'worried' ? [] : [-1, 1]) {
-    const corner = Math.hypot(x - side * w * 1.02, y - cornerY);
-    push += -0.0035 * gauss(corner, 0.0075) + 0.003 * gauss(Math.hypot(x - side * (w + 0.018), y - cornerY + 0.004), 0.012);
-    shade *= 1 - 0.18 * gauss(corner, 0.006);
-  }
-  if (style === 'snake') {
-    // Nostrils: small pits with a raised rim.
-    for (const side of [-1, 1]) {
-      const r = Math.hypot(x - side * SNAKE_NOSTRIL.x, (y - SNAKE_NOSTRIL.y) * 1.3);
-      push += -0.011 * gauss(r, 0.0062) + 0.0035 * gauss(r - 0.011, 0.0045);
-      shade *= 1 - 0.7 * gauss(r, 0.0058);
-    }
-  } else {
-    // A small rounded button nose, with a soft shadow tucked under it.
-    const r = Math.hypot(x, (y - CATERPILLAR_NOSE.y) * 1.2);
-    push += 0.02 * gauss(r, CATERPILLAR_NOSE.r);
-    shade *= 1 - 0.22 * gauss(Math.hypot(x * 0.8, y - CATERPILLAR_NOSE.y + 0.026), 0.012);
-  }
-  return { push, shade };
-}
-
-/**
- * The snout, re-sculpted in finer detail: a patch that follows the head's own
- * surface and carves the mouth, nostrils and nose into it. It is drawn with the
- * body material, so it takes the palette color and sheen or gloss and blends
- * into the head without a visible edge. Vertex colors only add shading.
- */
-const skinFeatures = new Map<string, THREE.BufferGeometry>();
-export function skinFeatureGeometry(style: Creature, expression: Expression): THREE.BufferGeometry {
-  const key = style + ':' + (expression === 'blink' ? 'calm' : expression);
-  const cached = skinFeatures.get(key);
-  if (cached) return cached;
+function surface(style: Creature, x: number, y: number, z = 1, lift = 0) {
   const { position, scale } = HEAD_PLACEMENT[style];
-  const cols = 60;
-  const rows = 52;
-  const { x0, x1, y0, y1 } = SNOUT_WINDOW[style];
-  const count = (cols + 1) * (rows + 1);
-  const pos = new Float32Array(count * 3);
-  const v = new THREE.Vector3();
-  const dir = new THREE.Vector3();
-  for (let j = 0; j <= rows; j++) {
-    for (let i = 0; i <= cols; i++) {
-      headSurface(style, dir.set(x0 + (x1 - x0) * i / cols, y0 + (y1 - y0) * j / rows, 1), v);
-      pos.set([v.x * scale[0] + position[0], v.y * scale[1] + position[1], v.z * scale[2] + position[2]], (j * (cols + 1) + i) * 3);
-    }
-  }
-  const index: number[] = [];
-  for (let j = 0; j < rows; j++) {
-    for (let i = 0; i < cols; i++) {
-      const a = j * (cols + 1) + i, b = a + 1, c = a + cols + 1, d = c + 1;
-      index.push(a, b, c, b, d, c);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  // Push along the surface normal. A hair of lift keeps the patch just in front of the head.
-  const normal = geometry.getAttribute('normal');
-  const rgb = new Float32Array(count * 3);
-  for (let k = 0; k < count; k++) {
-    const x = pos[k * 3], y = pos[k * 3 + 1];
-    const sculpted = sculptSnout(style, expression, x, y);
-    // Fade the sculpting out towards the patch border, so it meets the head seamlessly.
-    const i = k % (cols + 1), j = Math.floor(k / (cols + 1));
-    const edge = smooth(2, 9, Math.min(i, cols - i, j, rows - j));
-    const push = sculpted.push * edge;
-    const shade = 1 - (1 - sculpted.shade) * edge;
-    const lift = 0.0006 + push;
-    pos[k * 3] += normal.getX(k) * lift;
-    pos[k * 3 + 1] += normal.getY(k) * lift;
-    pos[k * 3 + 2] += normal.getZ(k) * lift;
-    const [r, g, b] = skinTone((y - position[1]) / scale[1]);
-    // Shadowed hollows lean warm, like light scattering in skin.
-    rgb.set([r * shade, g * (0.12 + 0.88 * shade) * shade, b * (0.1 + 0.9 * shade) * shade], k * 3);
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-  skinFeatures.set(key, geometry);
-  return geometry;
+  const d = vec(x, y, z).normalize();
+  const p = headSurface(style, d);
+  return p.multiply(vec(...scale)).add(vec(...position)).addScaledVector(
+    vec(d.x / scale[0], d.y / scale[1], d.z / scale[2]).normalize(), lift);
 }
 
-/** Shared solid facial parts, merged into one draw call per head.
- * +Z is forward, +Y is away from the cube. Parts follow the curved head
- * surface instead of floating on a flat overlay. Each part carries baked
- * shading (lighter on top, darker underneath and where it meets the head),
- * so eyes and feelers look round even in the scene's soft light.
- */
+type Pose = Expression | 'left' | 'right' | 'up' | 'down';
 const faces = new Map<string, THREE.BufferGeometry>();
-export function faceGeometry(style: Creature, expression: Expression): THREE.BufferGeometry {
-  const key = style + ':' + expression;
+
+/** All poses deliberately have identical topology. Shared morph targets make
+ * blinking, looking and emoting smooth without allocations in the render loop. */
+function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
+  const key = style + ':' + pose;
   const cached = faces.get(key);
   if (cached) return cached;
   const snake = style === 'snake';
   const parts: THREE.BufferGeometry[] = [];
-  /** Color a part with a top-lit gradient; `depth` darkens the side facing into the head. */
-  const add = (g: THREE.BufferGeometry, color: string, depth = 0, into?: THREE.Vector3) => {
-    const solid = new THREE.Color(color);
-    const n = g.getAttribute('normal');
-    const colors = new Float32Array(n.count * 3);
-    const v = new THREE.Vector3();
-    for (let i = 0; i < n.count; i++) {
-      v.fromBufferAttribute(n, i);
-      let k = 0.84 + 0.2 * v.y + 0.06 * v.z;
-      if (into) k -= depth * Math.max(0, v.dot(into));
-      colors[i * 3] = solid.r * k; colors[i * 3 + 1] = solid.g * k; colors[i * 3 + 2] = solid.b * k;
+  const add = (g: THREE.BufferGeometry, color: string) => {
+    const c = new THREE.Color(color);
+    const normals = g.getAttribute('normal');
+    const rgb = new Float32Array(normals.count * 3);
+    for (let i = 0; i < normals.count; i++) {
+      const k = 0.88 + 0.15 * normals.getY(i) + 0.04 * normals.getZ(i);
+      rgb.set([c.r * k, c.g * k, c.b * k], i * 3);
     }
-    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+    // mergeGeometries requires matching attributes (the mouth patch has no UVs).
+    g.deleteAttribute('uv');
     parts.push(g);
   };
-  const oval = (x: number, y: number, z: number, sx: number, sy: number, sz: number, color: string, detail = 12, depth = 0, into?: THREE.Vector3) => {
+  const oval = (center: THREE.Vector3, size: THREE.Vector3, color: string, normal?: THREE.Vector3, detail = 10) => {
     const g = new THREE.SphereGeometry(1, detail * 2, detail);
-    g.scale(sx, sy, sz); g.translate(x, y, z); add(g, color, depth, into);
+    g.scale(size.x, size.y, size.z);
+    if (normal) g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(vec(0, 0, 1), normal));
+    g.translate(center.x, center.y, center.z);
+    add(g, color);
   };
-  const tube = (coords: number[][], radius: number, color: string) => {
-    const curve = new THREE.CatmullRomCurve3(coords.map(p => new THREE.Vector3(p[0], p[1], p[2])));
-    add(new THREE.TubeGeometry(curve, 12, radius, 8, false), color);
-  };
-  const ink = '#1f2a26';
-  // Softer warm brown for lids and brows, so no harsh black lines on the face.
-  const line = '#5a3b30';
-  const iris = snake ? ['#4d6a2c', '#a4ad4c'] : ['#3a2416', '#86552f'];
-  const closed = expression === 'happy' || expression === 'blink';
+  const tube = (points: THREE.Vector3[], radius: number, color: string) =>
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 12, radius, 8, false), color);
+
+  const ink = '#302322', lid = '#65443c';
+  const close = pose === 'blink' ? 0.045 : pose === 'sleepy' ? 0.46 : pose === 'happy' ? 0.82 : pose === 'curious' ? 1.12 : 1;
+  const gazeX = pose === 'left' ? -0.034 : pose === 'right' ? 0.034 : 0;
+  const gazeY = pose === 'up' ? 0.032 : pose === 'down' ? -0.032 : 0;
   for (const side of [-1, 1]) {
-    const x = side * (snake ? 0.143 : 0.145);
-    const y = snake ? 0.211 : 0.251;
-    const z = snake ? 0.155 : 0.15;
-    // Direction from the eye back into the head, for the socket shadow.
-    const inward = new THREE.Vector3(-side * 0.6, -0.55, -0.6).normalize();
-    if (closed) {
-      tube([[x - 0.05, y + 0.018, z + 0.025],
-        [x, y + (expression === 'happy' ? 0.046 : 0.022), z + 0.045],
-        [x + 0.05, y + 0.018, z + 0.025]], 0.011, line);
+    // Eyes face diagonally upward so they can be read at the normal cube angle.
+    const normal = vec(side * 0.15, 0.79, 0.60).normalize();
+    const right = vec(1, 0, 0).addScaledVector(normal, -normal.x).normalize();
+    const up = new THREE.Vector3().crossVectors(normal, right).normalize();
+    const center = surface(style, side * 0.49, 0.91, 0.53, -0.009);
+    const at = (x: number, y: number, z: number) => center.clone().addScaledVector(right, x).addScaledVector(up, y).addScaledVector(normal, z);
+    const eyeOval = (x: number, y: number, z: number, sx: number, sy: number, sz: number, color: string, detail = 10) => {
+      // Apply the local frame, preserving the vertical axis even on side faces.
+      const g = new THREE.SphereGeometry(1, detail * 2, detail);
+      g.scale(sx, sy * close, sz);
+      g.applyMatrix4(new THREE.Matrix4().makeBasis(right, up, normal));
+      const p = at(x, y * close, z); g.translate(p.x, p.y, p.z);
+      add(g, color);
+    };
+    // Warm sclera, colored iris, oversized pupils and paired specular glints.
+    eyeOval(0, 0, 0, 0.096, 0.108, 0.064, '#fff8e9', 12);
+    const depth = 0.064 * Math.sqrt(Math.max(0.1, 1 - (gazeX / 0.096) ** 2 - (gazeY / 0.108) ** 2));
+    const iris = snake ? '#667b36' : '#956544';
+    eyeOval(gazeX, gazeY, depth - 0.008, 0.058, 0.066, 0.021, snake ? '#394c29' : '#50352d');
+    eyeOval(gazeX, gazeY + 0.002, depth + 0.002, 0.049, 0.057, 0.018, iris);
+    eyeOval(gazeX, gazeY + 0.003, depth + 0.015, 0.035, 0.043, 0.014, '#201c20');
+    eyeOval(gazeX - 0.018, gazeY + 0.024, depth + 0.026, 0.015, 0.016, 0.007, '#ffffff', 6);
+    eyeOval(gazeX + 0.017, gazeY - 0.016, depth + 0.026, 0.0065, 0.007, 0.004, '#fffaf2', 6);
+    // Expressive upper lids and independent brow arches; shape changes on each mood.
+    tube([at(-0.086, 0.025 * close, 0.035), at(0, 0.103 * close, 0.031), at(0.086, 0.025 * close, 0.035)], 0.009, lid);
+    const inner = pose === 'worried' ? 0.039 : pose === 'curious' && side === 1 ? 0.032 : 0;
+    const outer = pose === 'happy' ? 0.012 : pose === 'sleepy' ? -0.018 : 0;
+    tube([at(-side * 0.062, 0.126 + inner, -0.004), at(0, 0.144 + (inner + outer) / 2, -0.009), at(side * 0.062, 0.12 + outer, -0.009)], 0.012, lid);
+    // Subtle cheeks follow the skin contour.
+    oval(surface(style, side * 0.68, 0.55, 1, 0.003), vec(0.039, 0.024, 0.010),
+      snake ? '#d3a37b' : '#e3a093', vec(side * 0.58, 0.42, 0.69).normalize(), 8);
+    if (snake) {
+      oval(surface(style, side * 0.16, 0.72, 1, 0.003), vec(0.013, 0.010, 0.005), lid, vec(side * 0.15, 0.52, 0.84).normalize(), 6);
     } else {
-      // Sclera, slightly sunk into the head, shaded towards the socket.
-      oval(x, y - 0.006, z, 0.068, 0.062, 0.074, '#fff6e4', 14, 0.42, inward);
-      // Colored iris with a darker pupil and two catch-lights.
-      // Big round iris with a darker outer ring and a lighter centre, then a round pupil.
-      const irisR = [0.045, 0.034, 0.047];
-      oval(x, y + 0.038, z + 0.036, irisR[0], irisR[1], irisR[2], iris[0], 14);
-      oval(x, y + 0.041, z + 0.04, irisR[0] * 0.8, irisR[1] * 0.8, irisR[2] * 0.85, iris[1], 14);
-      oval(x, y + 0.047, z + 0.046, 0.024, 0.022, 0.04, ink, 12);
-      // Catch-lights sit on the iris surface, up and slightly towards the face's centre.
-      const glint = (dx: number, dy: number, dz: number, r: number) => {
-        const d = new THREE.Vector3(dx * -side, dy, dz).normalize();
-        oval(x + irisR[0] * d.x, y + 0.038 + irisR[1] * d.y, z + 0.036 + irisR[2] * d.z, r, r * 0.8, r * 0.6, '#ffffff', 6);
-      };
-      glint(0.35, 0.8, 0.5, 0.013);
-      glint(-0.2, 0.55, 0.8, 0.006);
-    }
-    if (expression === 'worried') {
-      tube([[x - 0.036, y + 0.05, z - 0.05],
-        [x, y + 0.066, z - 0.045],
-        [x + 0.036, y + 0.047, z - 0.05]], 0.009, line);
-    }
-    if (!snake) {
-      // Small integrated blush and two curved feelers with rounded ends.
-      oval(side * 0.232, 0.16, 0.185, 0.034, 0.018, 0.035, '#d99686', 10);
-      tube([[side * 0.115, 0.218, -0.105], [side * 0.15, 0.335, -0.10],
-        [side * 0.176, 0.394, -0.065]], 0.022, '#7f9070');
-      oval(side * 0.176, 0.394, -0.065, 0.039, 0.039, 0.039, '#dcc893', 12);
+      const sway = pose === 'curious' ? side * 0.018 : pose === 'sleepy' ? -side * 0.012 : 0;
+      const base = surface(style, side * 0.38, 1, -0.48, -0.016);
+      const tip = vec(side * 0.171 + sway, 0.412, -0.092);
+      tube([base, vec(side * 0.15, 0.351, -0.12), tip], 0.019, '#7b9064');
+      oval(tip, vec(0.038, 0.043, 0.038), '#e6c88a');
     }
   }
-  // The mouth and nostrils are carved into the skin (skinFeatureGeometry); only the tongue is separate.
-  if (expression === 'happy') {
-    const m = mouthPlacement(style);
-    // Resting on the floor of the open mouth, so the shadowed opening shows above it.
-    oval(0, m.y - 0.036, m.z - 0.013, 0.024, 0.0085, 0.013, '#e08a80', 10);
+  if (!snake) {
+    oval(surface(style, 0, 0.78, 1, 0.008), vec(0.033, 0.027, 0.025), '#e4ba8e', vec(0, 0.52, 0.85).normalize());
   }
+
+  // Mouth is a curved surface patch fitted to the sculpted head. Identical
+  // vertex layout for smile, gasp, grin and sleepy little pout.
+  const mouth = (tongue: boolean) => {
+    const cols = 24, rows = 4;
+    const pos: number[] = [], idx: number[] = [];
+    const worried = pose === 'worried', happy = pose === 'happy', curious = pose === 'curious', sleepy = pose === 'sleepy';
+    const width = worried ? 0.20 : happy ? 0.51 : curious ? 0.35 : sleepy ? 0.29 : 0.44;
+    const opening = worried ? 0.24 : happy ? 0.22 : curious ? 0.12 : sleepy ? 0.05 : 0.035;
+    const smile = worried ? -0.025 : happy ? 0.17 : curious ? 0.06 : sleepy ? 0.015 : 0.12;
+    for (let j = 0; j <= rows; j++) {
+      for (let i = 0; i <= cols; i++) {
+        const u = i / cols * 2 - 1;
+        const x = u * width * (tongue ? (happy || worried || curious ? 0.54 : 0.001) : 1);
+        const a = x / width;
+        const envelope = Math.sqrt(Math.max(0.0001, 1 - a * a));
+        const mid = 0.49 - smile * (1 - a * a);
+        const half = opening * 0.5 * envelope;
+        const v = j / rows;
+        const y = tongue ? mid - half * 0.75 + (v - 0.5) * half * (happy || worried || curious ? 0.65 : 0.001) * Math.sqrt(Math.max(0.0001, 1 - u * u)) : mid + (2 * v - 1) * half;
+        const p = surface(style, x, y, 1, tongue ? (happy || worried || curious ? 0.012 : 0.005) : 0.008);
+        pos.push(p.x, p.y, p.z);
+      }
+    }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const a = j * (cols + 1) + i, b = a + 1, c = a + cols + 1, d = c + 1;
+      idx.push(a, b, c, b, d, c);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    add(g, tongue ? '#df8f88' : ink);
+  };
+  mouth(false); mouth(true);
   const merged = mergeGeometries(parts);
   for (const p of parts) p.dispose();
-  if (!merged) throw new Error('Could not merge creature facial geometry');
+  if (!merged) throw new Error('Could not merge creature face geometry');
   merged.computeBoundingSphere();
   faces.set(key, merged);
   return merged;
+}
+export const faceGeometry = (style: Creature, expression: Expression) => poseGeometry(style, expression);
+
+const animatedFaces = new Map<Creature, THREE.BufferGeometry>();
+export function animatedFaceGeometry(style: Creature) {
+  let geometry = animatedFaces.get(style);
+  if (!geometry) {
+    geometry = faceGeometry(style, 'calm').clone();
+    geometry.morphAttributes.position = FACE_TARGETS.map(p => poseGeometry(style, p).getAttribute('position') as THREE.BufferAttribute);
+    geometry.morphAttributes.normal = FACE_TARGETS.map(p => poseGeometry(style, p).getAttribute('normal') as THREE.BufferAttribute);
+    // Absolute targets are blended relative to the base. Bounds are conservative
+    // for combined gaze and expression changes.
+    geometry.computeBoundingSphere();
+    if (geometry.boundingSphere) geometry.boundingSphere.radius += 0.08;
+    animatedFaces.set(style, geometry);
+  }
+  return geometry;
 }
