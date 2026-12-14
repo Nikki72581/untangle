@@ -1,4 +1,6 @@
-import { Cell, V3, allCells, cellKey, eq, exitLine, neg, step, tangents } from './cube';
+import { allCells, cellKey, eq, exitLine, neg, step, tangents } from './cube.ts';
+import type { Cell, V3 } from './cube.ts';
+import { validDate } from './daily.ts';
 
 export interface ArrowDef {
   id: number;
@@ -83,6 +85,7 @@ interface BuildOptions {
   minLen: number;
   maxLen: number;
   tries: number;
+  stableShuffle?: boolean;
 }
 
 /**
@@ -114,7 +117,14 @@ function build(N: number, rng: () => number, o: BuildOptions): ArrowDef[] {
     for (let i = 1; i < targetLen; i++) {
       const options = tangents(cur.n).filter((d) => !eq(d, neg(dir)));
       // Prefer going straight a bit less than half the time; otherwise turn.
-      options.sort(() => rng() - 0.5);
+      // Legacy numbered levels retain their original shuffle to preserve saves.
+      // Daily puzzles use Fisher-Yates: random sort comparators are engine-dependent.
+      if (o.stableShuffle) {
+        for (let j = options.length - 1; j > 0; j--) {
+          const k = Math.floor(rng() * (j + 1));
+          [options[j], options[k]] = [options[k], options[j]];
+        }
+      } else options.sort(() => rng() - 0.5);
       const straight = options.findIndex((d) => eq(d, dir));
       if (straight > 0 && rng() < 0.45) options.unshift(options.splice(straight, 1)[0]);
 
@@ -189,6 +199,20 @@ export function generateLevel(number: number): Level {
     const arrows = build(N, rng, { maxArrows: target, fill: 0.95, minLen: tier.minLen, maxLen: tier.maxLen, tries: tier.tries });
     // Crowded cubes can stall before reaching the target; give them more room.
     if (arrows.length >= target * 0.95 || N >= 24) return { number, N, arrows, difficulty: tier.label };
+    N++;
+  }
+}
+
+/** Version 1 daily generator: keep this algorithm stable for saved daily puzzles. */
+export function generateDailyLevel(date: string): Level {
+  if (!validDate(date)) throw new Error('Invalid daily puzzle date');
+  const number = Number(date.replaceAll('-', ''));
+  const rng = mulberry32(number * 7919 + 0x6d2b79f5);
+  const target = 60 + Math.floor(rng() * 16);
+  let N = 9;
+  for (;;) {
+    const arrows = build(N, rng, { maxArrows: target, fill: 0.95, minLen: 2, maxLen: 7, tries: 3, stableShuffle: true });
+    if (arrows.length >= target * 0.95 || N >= 24) return { number, N, arrows, difficulty: 'medium' };
     N++;
   }
 }
