@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
-import { HEAD_PLACEMENT, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, FACE_TARGETS, caterpillarHeadGeometry, snakeHeadGeometry, shadeSkin, skinTone } from './creatures';
+import { HEAD_PLACEMENT, CANDY_RADIUS, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, FACE_TARGETS, caterpillarHeadGeometry, hasFace, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, FaceActivity } from './creatures';
 import { PIECE_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
@@ -12,20 +12,27 @@ const BODY_R = 0.16 * PIECE_SCALE; // half-width of the arrow's shaft
 const FLAT = 0.2; // shaft thickness relative to its width (lower = flatter)
 
 const sphereGeo = shadeSkin(new THREE.SphereGeometry(1, 16, 10));
-const headGeo = (() => {
+function arrowHead(depth: number, bevel: number, segments: number) {
   const s = new THREE.Shape();
   s.moveTo(0, 0.44);
   s.lineTo(0.36, -0.06);
   s.quadraticCurveTo(0, 0.04, -0.36, -0.06);
   s.lineTo(0, 0.44);
-  const depth = 0.03;
-  const bevel = 0.012;
-  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2 });
+  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: segments });
   // Shape is drawn in XY pointing +Y; lay it flat so it points +Z with thickness on Y,
   // centred on the shaft's centre line.
   g.rotateX(Math.PI / 2);
   g.translate(0, depth / 2, 0);
   return g;
+}
+const headGeo = arrowHead(0.03, 0.012, 2);
+// A chunky, rounded arrow tip, like a pressed sweet. It shares the rope's
+// vertex-colour shading so it matches the body.
+const candyHeadGeo = (() => {
+  const g = arrowHead(0.1, 0.055, 4);
+  g.deleteAttribute('uv');
+  g.computeVertexNormals();
+  return shadeSkin(g);
 })();
 
 const v3 = (a: V3) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -62,16 +69,17 @@ export function setEdgeShade(mat: THREE.MeshPhysicalMaterial, strength: number) 
 }
 
 /** Surface finish per style. Classic stays matte; caterpillars get a soft velvet
- * sheen at their edges and snakes a glossy coat, so light shows their curvature. */
+ * sheen at their edges and candy a glossy sugar coat, so light shows their curvature. */
 function applyFinish(mat: THREE.MeshPhysicalMaterial, style: PieceStyle) {
-  setEdgeShade(mat, style === 'classic' ? 0 : 0.3);
-  mat.roughness = style === 'snake' ? 0.42 : style === 'caterpillar' ? 0.62 : 0.6;
+  setEdgeShade(mat, style === 'classic' ? 0 : style === 'candy' ? 0.22 : 0.3);
+  mat.roughness = style === 'candy' ? 0.35 : style === 'caterpillar' ? 0.62 : 0.6;
   mat.sheen = style === 'caterpillar' ? 0.7 : 0;
   mat.sheenRoughness = 0.45;
   mat.sheenColor.set('#fff4e0');
-  mat.clearcoat = style === 'snake' ? 0.7 : 0;
-  mat.clearcoatRoughness = 0.22;
+  mat.clearcoat = style === 'candy' ? 0.9 : 0;
+  mat.clearcoatRoughness = 0.15;
 }
+const CANDY_CREAM = new THREE.Color('#fff4e6');
 
 export type ArrowState = 'idle' | 'exiting' | 'bump' | 'gone';
 
@@ -212,15 +220,20 @@ export class ArrowView {
     const right = new THREE.Vector3();
     const p = new THREE.Vector3();
     const nv = new THREE.Vector3();
-    const creature = this.style !== 'classic';
-    const flat = creature ? creatureThickness(this.style) : FLAT;
+    // Caterpillars and candy are round, shaded bodies; classic arrows are flat.
+    const round = this.style !== 'classic';
+    const flat = round ? creatureThickness(this.style) : FLAT;
     const colors = this.skinColorsReady ? undefined : this.body.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+    // Candy stripes are cream whatever the piece's colour. Vertex colours
+    // multiply the base colour, so a stripe uses cream / base per channel.
+    const stripe = this.style === 'candy' ? [CANDY_CREAM.r, CANDY_CREAM.g, CANDY_CREAM.b].map((c, k) =>
+      Math.min(12, c / Math.max(0.01, [this.base.r, this.base.g, this.base.b][k]))) : null;
     for (let i = 0; i < this.count; i++) {
-      const s = creature ? this.bodyLen * i / (this.count - 1) : Math.min(i * this.spacing, this.bodyLen);
+      const s = round ? this.bodyLen * i / (this.count - 1) : Math.min(i * this.spacing, this.bodyLen);
       const distance = this.offset + s;
       const smp = this.sample(distance);
-      const radius = creatureRadius(this.style, s, this.bodyLen) * PIECE_SCALE;
-      if (creature) {
+      const radius = creatureRadius(this.style, s) * PIECE_SCALE;
+      if (round) {
         // Smooth the frame through right-angle bends without moving the path.
         const tangent = this.sample(distance + 0.12).pos.sub(this.sample(distance - 0.12).pos);
         if (tangent.lengthSq() > 1e-8) smp.tan.copy(tangent.normalize());
@@ -239,10 +252,16 @@ export class ArrowView {
         pos.setXYZ(index, p.x, p.y, p.z);
         nor.setXYZ(index, nv.x, nv.y, nv.z);
         if (colors) {
-          // Low-contrast overlapping scale rows or darker segment creases.
-          const detail = this.style === 'snake' ? snakeDetail(s, j, cx, cy) : caterpillarDetail(s, cy);
-          const [r, g, b] = skinTone(cy, detail);
-          colors.setXYZ(index, r, g, b);
+          if (stripe) {
+            // Spiral cream stripes, with a gentle gloss band along the top.
+            const t = candyStripe(s, j, this.rings);
+            const [r, g, b] = skinTone(cy, 0.04);
+            colors.setXYZ(index, r * (1 + (stripe[0] - 1) * t), g * (1 + (stripe[1] - 1) * t), b * (1 + (stripe[2] - 1) * t));
+          } else {
+            // Darker creases between the caterpillar's segments.
+            const [r, g, b] = skinTone(cy, caterpillarDetail(s, cy));
+            colors.setXYZ(index, r, g, b);
+          }
         }
       }
       if (i === 0) {
@@ -255,11 +274,12 @@ export class ArrowView {
     nor.needsUpdate = true;
     if (colors) { colors.needsUpdate = true; this.skinColorsReady = true; }
     // Geometry normals account for the caterpillar's sculpted folds.
-    if (creature) this.body.geometry.computeVertexNormals();
+    if (round) this.body.geometry.computeVertexNormals();
     this.body.geometry.computeBoundingSphere();
 
-    const h = this.sample(this.offset + this.bodyLen + (creature ? 0.0001 : 0));
-    if (creature) h.pos.addScaledVector(h.nrm, (this.style === 'snake' ? 0.188 : 0.225) * PIECE_SCALE - LIFT);
+    const h = this.sample(this.offset + this.bodyLen + (round ? 0.0001 : 0));
+    // Raise the head to the body's centre line (candy: radius × thickness + clearance).
+    if (round) h.pos.addScaledVector(h.nrm, (this.style === 'candy' ? CANDY_RADIUS * creatureThickness('candy') + 0.024 : 0.225) * PIECE_SCALE - LIFT);
     const hUp = h.nrm.addScaledVector(h.tan, -h.nrm.dot(h.tan)).normalize();
     const hRight = new THREE.Vector3().crossVectors(hUp, h.tan);
     this.headRig.position.copy(h.pos);
@@ -270,32 +290,31 @@ export class ArrowView {
   setStyle(style: PieceStyle) {
     if (style === this.style) return;
     this.style = style;
-    const creature = style !== 'classic';
-    // More samples only for the sculpted creatures; Classic remains unchanged.
-    this.rings = creature ? 16 : RING;
-    this.spacing = creature ? 0.055 : SPACING;
+    const round = style !== 'classic';
+    // More samples only for the round bodies (finer still for candy stripes); Classic remains unchanged.
+    this.rings = style === 'candy' ? 20 : round ? 16 : RING;
+    this.spacing = style === 'candy' ? 0.03 : round ? 0.055 : SPACING;
     this.count = Math.ceil(this.bodyLen / this.spacing) + 1;
     this.body.geometry.dispose();
     this.body.geometry = this.shaftGeometry();
     this.skinColorsReady = false;
-    this.mat.vertexColors = creature;
+    this.mat.vertexColors = round;
     this.mat.needsUpdate = true;
-    if (style === 'classic') {
-      this.head.geometry = headGeo;
+    applyFinish(this.mat, style);
+    if (!hasFace(style)) {
+      this.head.geometry = style === 'candy' ? candyHeadGeo : headGeo;
       this.head.position.set(0, 0, 0);
       this.head.scale.setScalar(1);
-      applyFinish(this.mat, style);
       if (this.face) {
         this.headRig.remove(this.face);
         this.face.material.dispose();
         this.face = null;
       }
     } else {
-      this.head.geometry = style === 'snake' ? snakeHeadGeometry : caterpillarHeadGeometry;
+      this.head.geometry = caterpillarHeadGeometry;
       const place = HEAD_PLACEMENT[style];
       this.head.position.set(place.position[0], place.position[1], place.position[2]);
       this.head.scale.set(place.scale[0], place.scale[1], place.scale[2]);
-      applyFinish(this.mat, style);
       if (!this.face) {
         // Glossy, like wet eyes: the clear coat gives the eyes and mouth a crisp highlight.
         const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12, transparent: true });
@@ -312,7 +331,7 @@ export class ArrowView {
   }
 
   private updateFace(dt: number, animate: boolean) {
-    if (!this.face || this.style === 'classic') return;
+    if (!this.face || !hasFace(this.style)) return;
     if (animate) this.faceClock += Math.max(0, dt);
     const activity: FaceActivity = this.state === 'exiting' ? 'exiting'
       : this.state === 'bump' || this.flashT > 0 ? 'bump'
@@ -364,6 +383,8 @@ export class ArrowView {
   setColor(color: string) {
     this.base.set(color);
     this.mat.color.copy(this.base);
+    // Candy stripes depend on the base colour, so recolour them.
+    if (this.style === 'candy') { this.skinColorsReady = false; this.layout(); }
   }
 
   /** Already gone (restoring a saved game): hide without animating. */
@@ -451,16 +472,6 @@ export class ArrowView {
   headNormal() {
     return v3(this.def.cells[this.def.cells.length - 1].n);
   }
-}
-
-/** Snake skin: overlapping scale rows, plus a darker dorsal saddle pattern that
- * wraps over the back, so the pattern bends with the body and shows its roundness. */
-function snakeDetail(s: number, ring: number, cx: number, cy: number) {
-  const top = Math.max(0, cy);
-  const scales = 0.035 * Math.cos(s * Math.PI * 2 / 0.17 + (ring % 2) * Math.PI) * top;
-  const saddle = Math.pow(0.5 + 0.5 * Math.cos(s * Math.PI * 2 / 0.46), 3) * Math.pow(top, 1.5);
-  const flank = Math.pow(Math.abs(cx), 4) * 0.05; // lighter side stripe
-  return scales - 0.10 * saddle + flank + 0.08 * Math.pow(Math.max(0, -cy), 0.8);
 }
 
 /** Caterpillar: deep creases between lobes and a light crest on top of each lobe. */

@@ -1,19 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { creatureRadius, creatureThickness, skinTone, faceGeometry, animatedFaceGeometry, FACE_TARGETS, faceWeights, snakeHeadGeometry, caterpillarHeadGeometry } from '../src/creatures.ts';
+import { creatureRadius, creatureThickness, skinTone, faceGeometry, animatedFaceGeometry, FACE_TARGETS, faceWeights, caterpillarHeadGeometry, candyStripe, hasFace } from '../src/creatures.ts';
 
 test('sculpted profiles are dimensional, tapered, and inside the cell', () => {
   assert.equal(creatureThickness('classic'), 0.2);
   assert.equal(creatureRadius('classic', 0.5, 3), 0.16);
-  for (const style of ['snake', 'caterpillar']) {
-    assert.ok(creatureThickness(style) > 0.8);
-    assert.ok(creatureRadius(style, 0, 3) < creatureRadius(style, 1.5, 3));
+  assert.ok(creatureThickness('caterpillar') > 0.8);
+  assert.ok(creatureRadius('caterpillar', 0) < creatureRadius('caterpillar', 1.5));
+  for (const style of ['caterpillar', 'candy']) {
     for (let s = 0; s <= 3; s += 0.01) {
-      const r = creatureRadius(style, s, 3);
+      const r = creatureRadius(style, s);
       assert.ok(Number.isFinite(r) && r > 0 && r < 0.25);
     }
   }
-  assert.ok(creatureRadius('caterpillar', 0.84, 3) > creatureRadius('caterpillar', 1.05, 3));
+  assert.ok(creatureRadius('caterpillar', 0.84) > creatureRadius('caterpillar', 1.05));
+  // Candy is a round rope that still fits within the cell.
+  assert.ok(creatureThickness('candy') > 0.6 && creatureThickness('candy') <= 1);
   assert.ok(skinTone(1)[0] > skinTone(-1)[0]);
 });
 
@@ -27,9 +29,8 @@ test('shared expression geometries have finite positions, normals and vertex col
       assert.ok(attr.array.every(Number.isFinite));
     }
   };
-  validate(snakeHeadGeometry);
   validate(caterpillarHeadGeometry);
-  for (const style of ['snake', 'caterpillar']) {
+  for (const style of ['caterpillar']) {
     for (const expression of ['calm', 'blink', 'worried', 'happy', 'curious', 'sleepy']) {
       const geometry = faceGeometry(style, expression);
       validate(geometry);
@@ -40,7 +41,7 @@ test('shared expression geometries have finite positions, normals and vertex col
 });
 
 test('shared morph targets match the base topology and really move the face', () => {
-  for (const style of ['snake', 'caterpillar']) {
+  for (const style of ['caterpillar']) {
     const g = animatedFaceGeometry(style);
     assert.equal(g, animatedFaceGeometry(style));
     const base = g.getAttribute('position');
@@ -79,4 +80,21 @@ test('reduced motion suppresses idle animation but preserves gameplay expression
     const w = faceWeights(4.2, 7, activity, false);
     for (const key of FACE_TARGETS) assert.equal(w[key], key === mood ? 1 : 0);
   }
+});
+
+test('candy stripes are bounded, spiral, and show both colours', () => {
+  let low = 1, high = 0;
+  for (let s = 0; s < 1; s += 0.01) {
+    for (let ring = 0; ring < 20; ring++) {
+      const t = candyStripe(s, ring, 20);
+      assert.ok(Number.isFinite(t) && t >= 0 && t <= 1);
+      low = Math.min(low, t); high = Math.max(high, t);
+    }
+  }
+  assert.equal(low, 0);
+  assert.equal(high, 1);
+  // Around the rope the stripe shifts, so it winds rather than forming rings.
+  assert.notEqual(candyStripe(0.05, 0, 20), candyStripe(0.05, 5, 20));
+  assert.ok(hasFace('caterpillar'));
+  assert.ok(!hasFace('candy') && !hasFace('classic'));
 });

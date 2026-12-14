@@ -39,7 +39,12 @@ The cube's grid grows with the arrow count while the cube stays the same size on
 
 **Play modes:** Challenge keeps the original rules. Zen offers the same puzzles without lost hearts or undo limits. Switch modes from the menu; each has separate saved progress and the last-used mode is remembered. New game and Restart apply only to the selected mode. A skippable guided introduction appears for first-time players on level 1. Open How to Play → Guide Me to repeat it on the current puzzle without resetting progress.
 
-**Settings:** Appearance (Auto / Light / Dark), Grid on cube (on / off), and Arrow colors — eight colour themes: Classic, six drawn from Sandfall's scenes (River Valley, Desert Dusk, Coastal Morning, Autumn Orchard, Northern Night, Lavender Fields), and High Contrast, which stays distinct for colorblind players. Choices are remembered and apply instantly, even mid-level. Themes live in `src/palettes.ts`.
+**Settings:**
+- **Theme** — one choice sets the whole look: the puzzle pieces, the cube's surface, the scenery behind the cube and its default colours. Classic Paper (arrows on paper), Caterpillar Garden (caterpillars on a leafy hedge, with a background of leaves), Candy Shop (striped candy ropes on sprinkled pink icing), Woodland Cabin (wood), Winter Frost (frosted glass, falling-snow backdrop) and Zen Stone (stone, raked-sand backdrop). Themes live in `src/themes.ts`; the backdrops are at the end of `src/style.css`.
+- **Display** — Appearance (Auto / Light / Dark, works with every theme), Grid on cube (on / off), and Piece colors: *Match theme* (default) or a fixed palette, including High Contrast, which stays distinct for colorblind players. Palettes live in `src/palettes.ts`.
+- **Feedback** — sound, haptics and ambient effects.
+
+Choices are remembered and apply instantly, even mid-level. Players who had picked a piece style or cube material before themes existed are moved to the closest theme.
 
 **Saving:** progress (including spent undos even if you undo every move) saves automatically after every move and whenever you switch away or close the game, so reopening picks up exactly where you left off: cleared arrows, hearts, undos left and even the camera angle. Finishing a level moves the save on to the next one; Restart level or running out of hearts clears it.
 

@@ -20,6 +20,13 @@ interface Particle {
 }
 
 const GARDEN = ['#95b76b', '#c0d395', '#6a944b', '#d5c38c'];
+/** Drifting motes per cube surface [light, dark]: pollen, sugar, sawdust, snow. */
+const AMBIENT_TINTS: Partial<Record<MaterialId, [string, string]>> = {
+  garden: ['#9fb06c', '#c0ce8d'],
+  icing: ['#e9a5b9', '#d99bb0'],
+  wood: ['#c9a06a', '#c4a47a'],
+  frost: ['#a9c6d6', '#dbe9f2'],
+};
 
 /** Fixed pools, no per-frame mesh allocation. Coordinates are in world units
  * relative to the floating cube, not the puzzle's cell coordinates.
@@ -54,7 +61,7 @@ export class Effects {
     this.material = material;
     if (this.theme !== theme || this.material !== material || this.ambientColorDirty) {
       this.ambientColorDirty = true;
-      this.ambientTint.set(material === 'garden' ? (theme === 'dark' ? '#c0ce8d' : '#9fb06c') : (theme === 'dark' ? '#a4b0bd' : '#b9aa93'));
+      this.ambientTint.set(AMBIENT_TINTS[material]?.[theme === 'dark' ? 1 : 0] ?? (theme === 'dark' ? '#a4b0bd' : '#b9aa93'));
     }
     this.theme = theme;
     this.enabled = enabled;

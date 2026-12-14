@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ArrowView } from './arrow';
-import { PIECE_STYLES, pieceStyleById } from './creatures';
-import { Theme, buildCube, MATERIALS, materialById } from './board';
+import { Theme, buildCube } from './board';
+import { LOOKS, Look, lookById, lookFromLegacy } from './themes';
 import { cellKey } from './cube';
 import { setupPwa } from './pwa';
-import { PALETTES, arrowColor, paletteById } from './palettes';
+import { MATCH_THEME, PALETTES, arrowColor, paletteById } from './palettes';
 import { ArrowDef, Level, findBlocker, generateLevel, generateDailyLevel, generatePracticeLevel, occupancy } from './level';
 import { completedDates, dailyDate, dailyStats } from './daily';
 import type { Difficulty } from './level';
@@ -28,8 +28,10 @@ const ZEN_LEVEL_KEY = 'untangle.zen.level';
 const ZEN_SAVE_KEY = 'untangle.zen.save';
 const DAILY_COMPLETED_KEY = 'untangle.daily.v1.completed';
 const PRACTICE_DIFFICULTY_KEY = 'untangle.practice.difficulty';
-const MATERIAL_KEY = 'untangle.material';
-const PIECE_STYLE_KEY = 'untangle.pieceStyle';
+const LOOK_KEY = 'untangle.look';
+// Before themes, pieces and cube surface were two separate settings.
+const LEGACY_MATERIAL_KEY = 'untangle.material';
+const LEGACY_PIECE_STYLE_KEY = 'untangle.pieceStyle';
 const SOUND_KEY = 'untangle.sound';
 const HAPTICS_KEY = 'untangle.haptics';
 const EFFECTS_KEY = 'untangle.effects';
@@ -104,8 +106,15 @@ class Game {
     return mode === 'zen' || mode === 'daily' || mode === 'practice' ? mode : 'challenge';
   })();
   private practiceTier = practiceDifficulty(store.read(PRACTICE_DIFFICULTY_KEY));
-  private material = materialById(store.read(MATERIAL_KEY));
-  private pieceStyle = pieceStyleById(store.read(PIECE_STYLE_KEY));
+  private look: Look = (() => {
+    const saved = store.read(LOOK_KEY);
+    if (saved) return lookById(saved);
+    const look = lookFromLegacy(store.read(LEGACY_MATERIAL_KEY), store.read(LEGACY_PIECE_STYLE_KEY));
+    store.write(LOOK_KEY, look.id);
+    store.remove(LEGACY_MATERIAL_KEY);
+    store.remove(LEGACY_PIECE_STYLE_KEY);
+    return look;
+  })();
   private dailyDay = dailyDate();
   private completed = new Set(completedDates(store.get<unknown>(DAILY_COMPLETED_KEY)));
   private guideStep = 0;
@@ -114,7 +123,14 @@ class Game {
     const value = store.read(THEME_KEY);
     return value === 'light' || value === 'dark' ? value : 'auto';
   })();
-  private palette = paletteById(store.read(PALETTE_KEY));
+  /** A palette id, or MATCH_THEME to use the theme's own colours (the default). */
+  private paletteChoice = (() => {
+    const saved = store.read(PALETTE_KEY);
+    return saved && PALETTES.some(p => p.id === saved) ? saved : MATCH_THEME;
+  })();
+  private get palette() {
+    return paletteById(this.paletteChoice === MATCH_THEME ? this.look.palette : this.paletteChoice);
+  }
   private showGrid = store.read(GRID_KEY) !== 'off';
   private reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   private doneTimer = 0;
@@ -183,9 +199,10 @@ class Game {
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     });
+    document.documentElement.dataset.look = this.look.id;
     this.ambient.intensity = dark ? 1.25 : 1.3;
-    this.cube?.setLook(t, this.showGrid, this.material.id);
-    this.effects.configure(this.material.id, t, this.showEffects);
+    this.cube?.setLook(t, this.showGrid, this.look.surface);
+    this.effects.configure(this.look.surface, t, this.showEffects);
   }
 
   // ---------- level and mode ----------
@@ -274,12 +291,12 @@ class Game {
     this.root.scale.setScalar(CUBE_SIZE / N);
     this.effects.group.scale.setScalar(N / CUBE_SIZE);
     this.root.add(this.effects.group);
-    this.cube = buildCube(N, CUBE_SIZE, this.theme(), this.showGrid, this.material.id);
+    this.cube = buildCube(N, CUBE_SIZE, this.theme(), this.showGrid, this.look.surface);
     this.root.add(this.cube.core, this.cube.foliage);
     this.scene.add(this.cube.shadow);
 
     for (const a of arrows) {
-      const v = new ArrowView(a, N, arrowColor(this.palette, a.id), this.pieceStyle);
+      const v = new ArrowView(a, N, arrowColor(this.palette, a.id), this.look.pieces);
       this.views.push(v);
       this.root.add(v.group);
     }
@@ -731,56 +748,34 @@ class Game {
       }));
     }
     $('hapticsNote').textContent = this.feedback.hapticsSupported ? 'Vibration is disabled when Reduce Motion is active.' : 'Vibration is not available in this browser.';
-    const pieceList = $('pieceList');
-    for (const style of PIECE_STYLES) {
+    // One card per theme, with a small illustrated preview of its scenery,
+    // cube surface and pieces.
+    const lookList = $('lookList');
+    for (const look of LOOKS) {
       const button = document.createElement('button');
-      button.className = 'piece-choice';
-      button.dataset.id = style.id;
-      button.setAttribute('aria-pressed', 'false');
+      button.type = 'button';
+      button.className = 'look-choice';
+      button.dataset.id = look.id;
+      button.setAttribute('role', 'radio');
       const art = document.createElement('span');
-      art.className = `piece-preview piece-${style.id}`;
+      art.className = `look-preview look-${look.id}`;
       art.setAttribute('aria-hidden', 'true');
-      art.innerHTML = '<i></i><b></b><em></em>';
+      art.innerHTML = `<span class="look-tile"></span><span class="piece-preview piece-${look.pieces}"><i></i><b></b><em></em></span>`;
       const label = document.createElement('span');
-      const name = document.createElement('strong'); name.textContent = style.name;
-      const description = document.createElement('small'); description.textContent = style.description;
+      label.className = 'look-label';
+      const name = document.createElement('strong'); name.textContent = look.name;
+      const description = document.createElement('small'); description.textContent = look.description;
       label.append(name, description);
       button.append(art, label);
-      button.addEventListener('click', () => {
-        this.pieceStyle = style.id;
-        store.write(PIECE_STYLE_KEY, style.id);
-        for (const view of this.views) view.setStyle(style.id);
-        this.updateSettings();
-      });
-      pieceList.append(button);
+      button.addEventListener('click', () => this.setLook(look));
+      lookList.append(button);
     }
 
-    const materialList = $('materialList');
-    for (const material of MATERIALS) {
-      const button = document.createElement('button');
-      button.className = 'palette material-choice';
-      button.dataset.id = material.id;
-      button.setAttribute('aria-pressed', 'false');
-      const swatch = document.createElement('span');
-      swatch.className = `material-swatch material-${material.id}`;
-      swatch.setAttribute('aria-hidden', 'true');
-      const name = document.createElement('span');
-      name.className = 'palette-name';
-      name.textContent = material.name;
-      button.append(swatch, name);
-      button.addEventListener('click', () => {
-        this.material = material;
-        store.write(MATERIAL_KEY, material.id);
-        this.applyTheme();
-        this.updateSettings();
-      });
-      materialList.append(button);
-    }
-
-    // One button per colour theme, with a preview of its colours.
+    // Piece colours: follow the theme (dots filled in by updateSettings), or a fixed palette.
     const list = $('paletteList');
-    for (const p of PALETTES) {
+    for (const p of [{ id: MATCH_THEME, name: 'Match theme', colors: [] as string[] }, ...PALETTES]) {
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = 'palette';
       b.dataset.id = p.id;
       b.setAttribute('role', 'radio');
@@ -796,13 +791,28 @@ class Game {
   }
 
   private setPalette(id: string) {
-    this.palette = paletteById(id);
-    store.write(PALETTE_KEY, this.palette.id);
-    for (const v of this.views) v.setColor(arrowColor(this.palette, v.def.id));
+    this.paletteChoice = id === MATCH_THEME ? MATCH_THEME : paletteById(id).id;
+    store.write(PALETTE_KEY, this.paletteChoice);
+    this.recolor();
     this.updateSettings();
   }
 
-  /** Reflect the grid and colour-theme choices in the Settings pane. */
+  private recolor() {
+    for (const v of this.views) v.setColor(arrowColor(this.palette, v.def.id));
+  }
+
+  /** Switch theme instantly, keeping the puzzle, progress and camera as they are. */
+  private setLook(look: Look) {
+    if (look.id === this.look.id) return;
+    this.look = look;
+    store.write(LOOK_KEY, look.id);
+    for (const view of this.views) view.setStyle(look.pieces);
+    this.recolor();
+    this.applyTheme();
+    this.updateSettings();
+  }
+
+  /** Reflect the theme, grid and colour choices in the Settings pane. */
   private updateSettings() {
     for (const [id, on] of [['segSound', this.feedback.sound], ['segHaptics', this.feedback.haptics], ['segEffects', this.showEffects]] as const) {
       document.querySelectorAll<HTMLButtonElement>(`#${id} button`).forEach(b => {
@@ -812,15 +822,13 @@ class Game {
         if (id === 'segHaptics') b.disabled = !this.feedback.hapticsSupported;
       });
     }
-    document.querySelectorAll<HTMLElement>('#pieceList button').forEach((button) => {
-      const selected = button.dataset.id === this.pieceStyle;
+    // "Match theme" previews the current theme's colours.
+    const match = document.querySelector<HTMLElement>(`#paletteList [data-id="${MATCH_THEME}"] .palette-dots`);
+    if (match) match.innerHTML = paletteById(this.look.palette).colors.map((c) => `<i style="background:${c}"></i>`).join('');
+    document.querySelectorAll<HTMLElement>('#lookList button').forEach((button) => {
+      const selected = button.dataset.id === this.look.id;
       button.classList.toggle('on', selected);
-      button.setAttribute('aria-pressed', String(selected));
-    });
-    document.querySelectorAll<HTMLElement>('#materialList button').forEach((button) => {
-      const selected = button.dataset.id === this.material.id;
-      button.classList.toggle('on', selected);
-      button.setAttribute('aria-pressed', String(selected));
+      button.setAttribute('aria-checked', String(selected));
     });
     document.querySelectorAll<HTMLElement>('#segGrid button').forEach((b) => {
       const on = (b.dataset.v === 'on') === this.showGrid;
@@ -828,7 +836,7 @@ class Game {
       b.setAttribute('aria-pressed', String(on));
     });
     document.querySelectorAll<HTMLElement>('#paletteList .palette').forEach((b) => {
-      const on = b.dataset.id === this.palette.id;
+      const on = b.dataset.id === this.paletteChoice;
       b.classList.toggle('on', on);
       b.setAttribute('aria-checked', String(on));
     });
@@ -901,7 +909,7 @@ class Game {
       if (edge && environmental) this.effects.release(edge.multiplyScalar(CUBE_SIZE / this.level.N), new THREE.Vector3(...v.def.dir), v.headNormal(), arrowColor(this.palette, v.def.id));
     }
     this.effects.update(dt, environmental);
-    if (this.material.id === 'garden' && this.cube) {
+    if (this.look.surface === 'garden' && this.cube) {
       this.foliagePoints.length = 0;
       if (environmental) for (const v of this.views) v.foliageProbes(this.foliagePoints);
       this.cube.updateFoliage(dt, this.foliagePoints, environmental);
