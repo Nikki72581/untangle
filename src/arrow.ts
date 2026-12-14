@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
-import { HEAD_PLACEMENT, creatureRadius, creatureThickness, faceGeometry, caterpillarHeadGeometry, snakeHeadGeometry, shadeSkin, skinTone } from './creatures';
+import { HEAD_PLACEMENT, creatureRadius, creatureThickness, faceGeometry, skinFeatureGeometry, caterpillarHeadGeometry, snakeHeadGeometry, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, Expression } from './creatures';
 import { PIECE_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
@@ -45,7 +45,17 @@ export function setEdgeShade(mat: THREE.MeshPhysicalMaterial, strength: number) 
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `
       float edgeFacing = abs(dot(normal, normalize(vViewPosition)));
       diffuseColor.rgb *= mix(${(1 - strength).toFixed(3)}, 1.0, smoothstep(0.0, 0.75, edgeFacing));
-      #include <lights_physical_fragment>`);
+      #include <lights_physical_fragment>
+      #ifdef USE_COLOR
+        // Shadowed hollows (dark vertex color, e.g. inside a mouth) lose their sheen and gloss.
+        float cavityLight = smoothstep(0.3, 0.8, max(vColor.r, max(vColor.g, vColor.b)));
+        #ifdef USE_SHEEN
+          material.sheenColor *= cavityLight;
+        #endif
+        #ifdef USE_CLEARCOAT
+          material.clearcoat *= cavityLight;
+        #endif
+      #endif`);
   } : () => {};
   mat.customProgramCacheKey = () => 'edge' + strength;
   mat.needsUpdate = true;
@@ -97,6 +107,8 @@ export class ArrowView {
   private head: THREE.Mesh;
   private headRig = new THREE.Group();
   private face: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial> | null = null;
+  /** Lips, nostril rims and nose, drawn in the piece's own skin material. */
+  private features: THREE.Mesh | null = null;
   private expression: Expression | null = null;
   private style: PieceStyle = 'classic';
   private faceClock = 0;
@@ -282,6 +294,10 @@ export class ArrowView {
         this.face.material.dispose();
         this.face = null;
       }
+      if (this.features) {
+        this.headRig.remove(this.features);
+        this.features = null;
+      }
     } else {
       this.head.geometry = style === 'snake' ? snakeHeadGeometry : caterpillarHeadGeometry;
       const place = HEAD_PLACEMENT[style];
@@ -296,6 +312,11 @@ export class ArrowView {
         this.face.userData.arrowId = this.def.id;
         this.headRig.add(this.face);
       }
+      if (!this.features) {
+        this.features = new THREE.Mesh(skinFeatureGeometry(style, 'calm'), this.mat);
+        this.features.userData.arrowId = this.def.id;
+        this.headRig.add(this.features);
+      }
       this.updateFace(0, false);
     }
     this.layout();
@@ -307,6 +328,7 @@ export class ArrowView {
     const expression: Expression = this.state === 'exiting' ? 'happy' : this.state === 'bump' || this.flashT > 0 ? 'worried' : animate && this.faceClock < 0.14 ? 'blink' : 'calm';
     if (this.expression !== expression) {
       this.face.geometry = faceGeometry(this.style, expression);
+      if (this.features) this.features.geometry = skinFeatureGeometry(this.style, expression);
       this.expression = expression;
     }
     this.face.material.opacity = this.mat.opacity;

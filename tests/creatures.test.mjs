@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { creatureRadius, creatureThickness, skinTone, faceGeometry, snakeHeadGeometry, caterpillarHeadGeometry } from '../src/creatures.ts';
+import { creatureRadius, creatureThickness, skinTone, faceGeometry, skinFeatureGeometry, snakeHeadGeometry, caterpillarHeadGeometry } from '../src/creatures.ts';
 
 test('sculpted profiles are dimensional, tapered, and inside the cell', () => {
   assert.equal(creatureThickness('classic'), 0.2);
@@ -35,6 +35,12 @@ test('shared expression geometries have finite positions, normals and vertex col
       validate(geometry);
       assert.equal(geometry, faceGeometry(style, expression));
       assert.ok(geometry.boundingSphere.radius < 0.6);
+      // Carved snout: skin shading only (palette color comes from the material).
+      const skin = skinFeatureGeometry(style, expression);
+      validate(skin);
+      assert.equal(skin, skinFeatureGeometry(style, expression));
+      assert.ok(skin.boundingSphere.radius < 0.6);
+      assert.ok(skin.getAttribute('color').array.every(c => c > 0 && c <= 1.2));
     }
   }
 });
