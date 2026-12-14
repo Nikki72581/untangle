@@ -120,10 +120,18 @@ Settings → Cube material offers Classic paper (the default), Garden hedge, War
 
 ## Creature skins
 
-Settings → Puzzle pieces offers Classic arrows (default), Caterpillars (scalloped bodies, rounded heads), and Little snakes (tapered tails, shaped heads). The selected skin is independent of cube material and palette, persists locally, and can change mid-level without altering a single puzzle cell. Both creature styles use the original centerline animation and have forward-facing eyes, quiet staggered blinking, a worried reaction when blocked, and a happy expression when escaping. Reduce Motion disables decorative blinking. Shared low-poly geometries and eight lazy shared face textures avoid extra per-feature meshes; each active creature adds one face draw call. Per-piece materials are released between levels.
+Settings → Puzzle pieces offers Classic arrows (default), Caterpillars (scalloped bodies, rounded heads), and Little snakes (tapered tails, shaped heads). The selected skin is independent of cube material and palette, persists locally, and can change mid-level without altering a single puzzle cell. Both creature styles use the original centerline animation and have forward-facing eyes, quiet staggered blinking, a worried reaction when blocked, and a happy expression when escaping. Reduce Motion disables decorative blinking. Shared low-poly facial expression geometries avoid extra per-feature meshes; each active creature adds one face draw call. Per-piece materials are released between levels.
 
 ### Creature regression checks
 
 - In Settings, try each piece style with Garden hedge, Classic paper and light/dark appearance. Confirm colors follow the selected palette and faces visibly indicate the exit direction, including across cube edges.
 - Clear a piece, attempt a blocked move, undo, switch skins, then reload: verify occupancy, remaining pieces, hearts and progress are unchanged. Switch repeatedly during an exit animation and with already-removed pieces; gone pieces should stay gone.
 - Verify happy/worried/blink expressions and fading in both creature styles, including at close zoom. Enable Reduce Motion and confirm idle blinking stops. At Extreme, check readability, frame rate, memory after multiple level changes, and that the extra face decal does not obstruct picking.
+
+### Creature sculpting pass
+
+The creature skins now use rounder swept bodies, true sculpted segment folds, tapered snake tails and necks, palette-relative vertex shading, and solid 3D facial features rather than floating face decals. Caterpillars have curved feelers and little rounded tips; snakes have distinct snouts and subtle dorsal patterning. The four expression meshes are shared for each species and each creature still adds only one facial draw call. Classic arrows retain the original shaft resolution and material. The extra geometry is limited to the optional skins. Inspect edge bends, head direction, smiles, fading, and picking at close zoom and on Extreme levels; compare frame rate with Classic. No artwork downloads or game-rule changes are required.
+
+### Compact pieces and faster exits
+
+All three piece styles use a shared 0.75 visual scale for shaft width/thickness, tail caps and the complete head/face assembly. The centerline length is deliberately unchanged so pieces continue to occupy and follow their original cells, including bends. Creature lift is adjusted to match the smaller geometry. Existing cell-based picking remains available. Successful exits use a faster initial velocity and stronger acceleration, with a delayed fade so the piece stays visible as it flies beyond the edge. Blocked moves, hints, undo, difficulty, and saved progress retain their original rules. Check all skins on dense boards, verify cell taps and head/face alignment after switching styles, and compare successful exits and blocked feedback. See tests/piece-motion.test.mjs for scale, timing, integration and opacity checks.
