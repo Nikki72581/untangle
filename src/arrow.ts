@@ -3,11 +3,12 @@ import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
 import { creatureRadius, creatureThickness, faceGeometry, caterpillarHeadGeometry, snakeHeadGeometry, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, Expression } from './creatures';
+import { PIECE_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
 const LIFT = 0.07; // how far the arrow's centre line sits above the cube face
 const SPACING = 0.08; // arc-length distance between shaft cross-sections
 const RING = 8; // vertices around each shaft cross-section
-const BODY_R = 0.16; // half-width of the arrow's shaft
+const BODY_R = 0.16 * PIECE_SCALE; // half-width of the arrow's shaft
 const FLAT = 0.2; // shaft thickness relative to its width (lower = flatter)
 
 const sphereGeo = shadeSkin(new THREE.SphereGeometry(1, 16, 10));
@@ -84,6 +85,8 @@ export class ArrowView {
     this.tail.scale.set(BODY_R, BODY_R * FLAT, BODY_R);
     this.head = new THREE.Mesh(headGeo, this.mat);
     for (const m of [this.body, this.tail, this.head]) m.userData.arrowId = def.id;
+    // Scale the complete head assembly, including faces, feelers and offsets.
+    this.headRig.scale.setScalar(PIECE_SCALE);
     this.headRig.add(this.head);
     this.group.add(this.body, this.tail, this.headRig);
     this.faceClock = (def.id * 1.61803398875) % 5;
@@ -174,13 +177,13 @@ export class ArrowView {
       const s = creature ? this.bodyLen * i / (this.count - 1) : Math.min(i * this.spacing, this.bodyLen);
       const distance = this.offset + s;
       const smp = this.sample(distance);
-      const radius = creatureRadius(this.style, s, this.bodyLen);
+      const radius = creatureRadius(this.style, s, this.bodyLen) * PIECE_SCALE;
       if (creature) {
         // Smooth the frame through right-angle bends without moving the path.
         const tangent = this.sample(distance + 0.12).pos.sub(this.sample(distance - 0.12).pos);
         if (tangent.lengthSq() > 1e-8) smp.tan.copy(tangent.normalize());
         // Keep the underside above the cube, even on the fullest segments.
-        smp.pos.addScaledVector(smp.nrm, radius * flat + 0.024 - LIFT);
+        smp.pos.addScaledVector(smp.nrm, radius * flat + 0.024 * PIECE_SCALE - LIFT);
       }
       const up = smp.nrm.addScaledVector(smp.tan, -smp.nrm.dot(smp.tan)).normalize();
       right.crossVectors(up, smp.tan).normalize();
@@ -216,7 +219,7 @@ export class ArrowView {
     this.body.geometry.computeBoundingSphere();
 
     const h = this.sample(this.offset + this.bodyLen + (creature ? 0.0001 : 0));
-    if (creature) h.pos.addScaledVector(h.nrm, (this.style === 'snake' ? 0.188 : 0.225) - LIFT);
+    if (creature) h.pos.addScaledVector(h.nrm, (this.style === 'snake' ? 0.188 : 0.225) * PIECE_SCALE - LIFT);
     const hUp = h.nrm.addScaledVector(h.tan, -h.nrm.dot(h.tan)).normalize();
     const hRight = new THREE.Vector3().crossVectors(hUp, h.tan);
     this.headRig.position.copy(h.pos);
@@ -285,7 +288,7 @@ export class ArrowView {
   /** Slide off the cube. */
   exit() {
     this.state = 'exiting';
-    this.speed = 4;
+    this.speed = EXIT_START_SPEED;
   }
 
   /** Slide forward `dist` units, hit something, and spring back. */
@@ -330,11 +333,11 @@ export class ArrowView {
     if (this.state === 'gone') return;
     let moved = false;
     if (this.state === 'exiting') {
-      this.speed += dt * 16;
-      this.offset += this.speed * dt;
+      const motion = advanceExit(this.offset, this.speed, dt);
+      this.speed = motion.speed;
+      this.offset = motion.offset;
       const headS = this.offset + this.bodyLen;
-      const past = Math.max(0, (headS - this.edgeS) / (this.totalLen - this.edgeS));
-      this.mat.opacity = Math.max(0, 1 - past * past);
+      this.mat.opacity = exitOpacity(headS, this.edgeS, this.totalLen);
       if (headS >= this.totalLen) {
         this.state = 'gone';
         this.group.visible = false;
