@@ -36,6 +36,8 @@ const neonHeadGeo = arrowHead(0.05, 0.02, 2);
  */
 const GLOW_HALF = 0.42; // half-width of the light pool, in cells
 const GLOW_CAP = 0.3; // how far the pool runs past the tail, in cells
+const NEON_BEND = 0.32; // radius of a neon tube's turns, in cells
+const NEON_BEND_STEPS = 8;
 let glowTexture: THREE.Texture | null = null;
 function glowMap() {
   if (glowTexture) return glowTexture;
@@ -140,6 +142,13 @@ export class ArrowView {
   private bodyLen = 0;
   private edgeS = 0; // arc length at which the head leaves the cube
   private totalLen = 0;
+  /** The path with square corners, as built from the cells. Neon swaps in a
+   * copy with rounded corners; the glow keeps using this one. */
+  private sharp = { pts: [] as THREE.Vector3[], nrms: [] as THREE.Vector3[], cum: [] as number[], bodyLen: 0, edgeS: 0, totalLen: 0 };
+  /** For each vertex of the current path, its arc length along the sharp path. */
+  private sharpAt: number[] = [];
+  /** Rounded corners (by sharp vertex index): how far the glow's corner moves to sit on the curve. */
+  private glowShift = new Map<number, THREE.Vector3>();
 
   private offset = 0;
   private releasePending = false;
@@ -225,6 +234,77 @@ export class ArrowView {
     this.edgeS = this.cum[this.cum.length - 1];
     push(edge.clone().addScaledVector(v3(dir), this.bodyLen + 4).addScaledVector(n, 0.6), n);
     this.totalLen = this.cum[this.cum.length - 1];
+    this.sharp = { pts: this.pts, nrms: this.nrms, cum: this.cum, bodyLen: this.bodyLen, edgeS: this.edgeS, totalLen: this.totalLen };
+    this.sharpAt = this.cum;
+  }
+
+  /**
+   * Neon tubes curve round their turns like bent glass instead of folding like a
+   * ribbon. Each turn within a face gets a circular-ish fillet; folds over a cube
+   * edge stay as they are, since rounding those would cut into the cube.
+   */
+  private usePath(rounded: boolean) {
+    const sh = this.sharp;
+    if (!rounded) {
+      this.pts = sh.pts; this.nrms = sh.nrms; this.cum = sh.cum; this.sharpAt = sh.cum;
+      this.bodyLen = sh.bodyLen; this.edgeS = sh.edgeS; this.totalLen = sh.totalLen;
+      this.glowShift.clear();
+      return;
+    }
+    const pts: THREE.Vector3[] = [], nrms: THREE.Vector3[] = [], at: number[] = [];
+    this.glowShift.clear();
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (let k = 0; k < sh.pts.length; k++) {
+      const V = sh.pts[k];
+      // A turn on a cell centre, with both sides lying (nearly) in that face.
+      const n = sh.nrms[k];
+      if (k > 0 && k < sh.pts.length - 1 && Math.abs(n.x) + Math.abs(n.y) + Math.abs(n.z) === 1) {
+        a.copy(V).sub(sh.pts[k - 1]);
+        b.copy(sh.pts[k + 1]).sub(V);
+        const la = a.length(), lb = b.length();
+        a.normalize(); b.normalize();
+        const turn = Math.acos(THREE.MathUtils.clamp(a.dot(b), -1, 1));
+        if (turn > 0.05 && Math.abs(a.dot(n)) < 0.3 && Math.abs(b.dot(n)) < 0.3) {
+          // Trim each side by t, keeping clear of the neighbouring corners.
+          const t = Math.min(NEON_BEND * Math.tan(turn / 2), la * 0.5, lb * 0.5);
+          const p0 = V.clone().addScaledVector(a, -t), p2 = V.clone().addScaledVector(b, t);
+          // The glow's corner moves in to the middle of the curve.
+          this.glowShift.set(k, b.clone().sub(a).multiplyScalar(0.25 * t));
+          for (let j = 0; j <= NEON_BEND_STEPS; j++) {
+            const u = j / NEON_BEND_STEPS;
+            // Quadratic Bézier with the corner as its control point: a smooth, near-circular arc.
+            pts.push(p0.clone().multiplyScalar((1 - u) * (1 - u)).addScaledVector(V, 2 * u * (1 - u)).addScaledVector(p2, u * u));
+            nrms.push(sh.nrms[k]);
+            at.push(sh.cum[k] - t + 2 * t * u);
+          }
+          continue;
+        }
+      }
+      pts.push(V); nrms.push(sh.nrms[k]); at.push(sh.cum[k]);
+    }
+    const cum = [0];
+    for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + pts[k - 1].distanceTo(pts[k]));
+    this.pts = pts; this.nrms = nrms; this.cum = cum; this.sharpAt = at;
+    const fromSharp = (d: number) => {
+      let k = 0;
+      while (k < at.length - 2 && at[k + 1] < d) k++;
+      const span = at[k + 1] - at[k];
+      return cum[k] + (span > 0 ? (d - at[k]) / span : 0) * (cum[k + 1] - cum[k]);
+    };
+    this.bodyLen = fromSharp(sh.bodyLen);
+    this.edgeS = fromSharp(sh.edgeS);
+    this.totalLen = cum[cum.length - 1];
+  }
+
+  /** Where an arc length on the current path falls on the sharp path. */
+  private toSharp(d: number) {
+    if (d <= 0) return d;
+    const { cum, sharpAt: at } = this;
+    if (d >= this.totalLen) return this.sharp.totalLen + d - this.totalLen;
+    let k = 0;
+    while (k < cum.length - 2 && cum[k + 1] < d) k++;
+    const span = cum[k + 1] - cum[k];
+    return at[k] + (span > 0 ? (d - cum[k]) / span : 0) * (at[k + 1] - at[k]);
   }
 
   /** Index buffer for a tube of `count` rings; positions are filled in by layout(). */
@@ -337,10 +417,10 @@ export class ArrowView {
 
   /** Sideways direction of the light ribbon along path segment `k` (pts[k] → pts[k+1]). */
   private segRight(k: number, out: THREE.Vector3): THREE.Vector3 {
-    k = THREE.MathUtils.clamp(k, 0, this.pts.length - 2);
-    const tan = GLOW_TAN.copy(this.pts[k + 1]).sub(this.pts[k]);
+    k = THREE.MathUtils.clamp(k, 0, this.sharp.pts.length - 2);
+    const tan = GLOW_TAN.copy(this.sharp.pts[k + 1]).sub(this.sharp.pts[k]);
     if (tan.lengthSq() < 1e-10) return k > 0 ? this.segRight(k - 1, out) : out.set(1, 0, 0);
-    return out.copy(this.nrms[k]).add(this.nrms[k + 1]).cross(tan).normalize();
+    return out.copy(this.sharp.nrms[k]).add(this.sharp.nrms[k + 1]).cross(tan).normalize();
   }
 
   /**
@@ -351,10 +431,10 @@ export class ArrowView {
    */
   private layoutGlow() {
     const halo = this.halo!;
-    const L = this.bodyLen;
-    const from = this.offset - GLOW_CAP;
-    const tail = this.offset;
-    const head = this.offset + L;
+    const tail = this.toSharp(this.offset);
+    const head = this.toSharp(this.offset + this.bodyLen);
+    const L = head - tail;
+    const from = tail - GLOW_CAP;
     const to = head + 0.44 * PIECE_SCALE + GLOW_CAP * 0.6;
     // Texture rows: 0..0.25 over the tail cap, 0.25..0.75 along the body, 0.75..1 past the tip.
     const vAt = (d: number) => d <= tail ? 0.25 * (d - from) / (tail - from)
@@ -367,7 +447,7 @@ export class ArrowView {
       rows.push({ d, corner });
     };
     add(from); add(tail); add(head); add(to);
-    for (let k = 1; k < this.pts.length - 1; k++) if (this.cum[k] > from && this.cum[k] < to) add(this.cum[k], k);
+    for (let k = 1; k < this.sharp.pts.length - 1; k++) if (this.sharp.cum[k] > from && this.sharp.cum[k] < to) add(this.sharp.cum[k], k);
     rows.sort((a, b) => a.d - b.d);
 
     const pos = halo.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -377,13 +457,15 @@ export class ArrowView {
       let half = GLOW_HALF;
       if (d < 0) {
         // Behind the path's start: carry on straight.
-        p.copy(this.pts[1]).sub(this.pts[0]).normalize().multiplyScalar(d).add(this.pts[0]);
-        n.copy(this.nrms[0]);
+        p.copy(this.sharp.pts[1]).sub(this.sharp.pts[0]).normalize().multiplyScalar(d).add(this.sharp.pts[0]);
+        n.copy(this.sharp.nrms[0]);
         this.segRight(0, side);
       } else if (corner >= 0) {
         // Mitre: the bisector of the two sides, lengthened so the edges stay parallel.
-        p.copy(this.pts[corner]);
-        n.copy(this.nrms[corner]);
+        p.copy(this.sharp.pts[corner]);
+        const shift = this.glowShift.get(corner);
+        if (shift) p.add(shift);
+        n.copy(this.sharp.nrms[corner]);
         this.segRight(corner - 1, side);
         this.segRight(corner, other);
         const dot = side.dot(other);
@@ -392,11 +474,11 @@ export class ArrowView {
         else { side.normalize(); half = GLOW_HALF / Math.max(0.5, Math.sqrt((1 + dot) / 2)); }
       } else {
         let k = 0;
-        while (k < this.cum.length - 2 && this.cum[k + 1] < d) k++;
-        const seg = this.cum[k + 1] - this.cum[k];
-        const t = seg > 0 ? THREE.MathUtils.clamp((d - this.cum[k]) / seg, 0, 1) : 0;
-        p.copy(this.pts[k]).lerp(this.pts[k + 1], t);
-        n.copy(this.nrms[k]).lerp(this.nrms[k + 1], t).normalize();
+        while (k < this.sharp.cum.length - 2 && this.sharp.cum[k + 1] < d) k++;
+        const seg = this.sharp.cum[k + 1] - this.sharp.cum[k];
+        const t = seg > 0 ? THREE.MathUtils.clamp((d - this.sharp.cum[k]) / seg, 0, 1) : 0;
+        p.copy(this.sharp.pts[k]).lerp(this.sharp.pts[k + 1], t);
+        n.copy(this.sharp.nrms[k]).lerp(this.sharp.nrms[k + 1], t).normalize();
         this.segRight(k, side);
       }
       // Rest the light on the cube face, just above it.
@@ -417,6 +499,7 @@ export class ArrowView {
   setStyle(style: PieceStyle) {
     if (style === this.style) return;
     this.style = style;
+    this.usePath(style === 'neon');
     const round = isRound(style);
     // More samples only for the round bodies (finer still for candy stripes); Classic remains unchanged.
     this.rings = style === 'candy' ? 20 : round ? 16 : RING;
@@ -536,7 +619,7 @@ export class ArrowView {
         blending: this.dark ? THREE.AdditiveBlending : THREE.NormalBlending,
         polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
       });
-      this.halo = new THREE.Mesh(glowGeometry(this.pts.length + 4), material);
+      this.halo = new THREE.Mesh(glowGeometry(this.sharp.pts.length + 4), material);
       this.halo.raycast = () => {};
       this.halo.renderOrder = -1;
       this.halo.frustumCulled = false;
