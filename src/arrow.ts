@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
-import { HEAD_PLACEMENT, CANDY_RADIUS, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, FACE_TARGETS, caterpillarHeadGeometry, hasFace, shadeSkin, skinTone } from './creatures';
+import { HEAD_PLACEMENT, CANDY_RADIUS, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, FACE_TARGETS, caterpillarHeadGeometry, CATERPILLAR_HEAD_SQUASH, hasFace, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, FaceActivity } from './creatures';
 import { PIECE_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
@@ -279,7 +279,7 @@ export class ArrowView {
 
     const h = this.sample(this.offset + this.bodyLen + (round ? 0.0001 : 0));
     // Raise the head to the body's centre line (candy: radius × thickness + clearance).
-    if (round) h.pos.addScaledVector(h.nrm, (this.style === 'candy' ? CANDY_RADIUS * creatureThickness('candy') + 0.024 : 0.225) * PIECE_SCALE - LIFT);
+    if (round) h.pos.addScaledVector(h.nrm, (this.style === 'candy' ? CANDY_RADIUS * creatureThickness('candy') + 0.024 : 0.235 * creatureThickness('caterpillar') + 0.03) * PIECE_SCALE - LIFT);
     const hUp = h.nrm.addScaledVector(h.tan, -h.nrm.dot(h.tan)).normalize();
     const hRight = new THREE.Vector3().crossVectors(hUp, h.tan);
     this.headRig.position.copy(h.pos);
@@ -305,6 +305,7 @@ export class ArrowView {
       this.head.geometry = style === 'candy' ? candyHeadGeo : headGeo;
       this.head.position.set(0, 0, 0);
       this.head.scale.setScalar(1);
+      this.headRig.scale.setScalar(PIECE_SCALE);
       if (this.face) {
         this.headRig.remove(this.face);
         this.face.material.dispose();
@@ -315,6 +316,7 @@ export class ArrowView {
       const place = HEAD_PLACEMENT[style];
       this.head.position.set(place.position[0], place.position[1], place.position[2]);
       this.head.scale.set(place.scale[0], place.scale[1], place.scale[2]);
+      this.headRig.scale.set(PIECE_SCALE, PIECE_SCALE * CATERPILLAR_HEAD_SQUASH, PIECE_SCALE);
       if (!this.face) {
         // Glossy, like wet eyes: the clear coat gives the eyes and mouth a crisp highlight.
         const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12, transparent: true });
