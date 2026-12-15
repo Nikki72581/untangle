@@ -13,7 +13,8 @@ const PALETTE = {
 };
 
 const SURFACES = {
-  garden: { light: ['#486b38', '#294728', '#698d49', '#9eb86c'], dark: ['#304c30', '#1d3423', '#496b3b', '#819b57'], roughness: 0.96 },
+  // Garden is a soft, even moss: one mid green with low contrast so the caterpillars read first.
+  garden: { light: ['#628a4b', '#557c41', '#6b9354', '#86a96c'], dark: ['#32503a', '#2a4531', '#395a40', '#4b6d4e'], roughness: 0.96 },
   wood: { light: ['#e3c8a6', '#b88f65', '#cba67e', '#f5dfbe'], dark: ['#69503b', '#493829', '#93714e', '#b09372'], roughness: 0.82 },
   stone: { light: ['#d5d5cf', '#a2a59d', '#bcc0b6', '#f4f2e9'], dark: ['#535b5c', '#333e40', '#78817f', '#a0aaa5'], roughness: 0.94 },
   frost: { light: ['#d7e9e8', '#a7c8cf', '#c3dfe0', '#f6ffff'], dark: ['#435c65', '#2d424c', '#69878e', '#a8c7c7'], roughness: 0.48 },
@@ -34,21 +35,14 @@ function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, i
   g.fillStyle = base;
   g.fillRect(0, 0, size, size);
   if (id === 'garden') {
-    const count = Math.min(3200, Math.max(300, N * N * 14));
+    // A few large, faint leaf shapes give texture without the busy foliage bed.
+    const count = Math.min(900, Math.max(60, N * N * 3));
     for (let i = 0; i < count; i++) {
       const x = rand() * size, y = rand() * size, angle = rand() * Math.PI * 2;
-      const r = size / N * (0.17 + rand() * 0.21);
+      const r = size / N * (0.28 + rand() * 0.22);
       g.save(); g.translate(x, y); g.rotate(angle);
-      // Dark overlapping silhouettes and a lighter upper half suggest a deep foliage bed.
-      const tint = [shade, mid, light][Math.floor(rand() * 3)];
-      g.fillStyle = shade; g.globalAlpha = 0.62;
-      g.beginPath(); g.ellipse(0, r * 0.17, r * 1.1, r * 0.48, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = tint; g.globalAlpha = 0.58;
-      g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(0, -r * 0.91, r, 0); g.quadraticCurveTo(0, r * 0.72, -r, 0); g.fill();
-      g.fillStyle = light; g.globalAlpha = 0.19;
-      g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(0, -r * 0.91, r, 0); g.closePath(); g.fill();
-      g.strokeStyle = light; g.globalAlpha = 0.24; g.lineWidth = Math.max(0.6, r * 0.045);
-      g.beginPath(); g.moveTo(-r * 0.72, 0); g.lineTo(r * 0.75, 0); g.stroke();
+      g.fillStyle = [shade, mid, light][Math.floor(rand() * 3)]; g.globalAlpha = 0.3;
+      g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(0, -r * 0.8, r, 0); g.quadraticCurveTo(0, r * 0.8, -r, 0); g.fill();
       g.restore();
     }
   } else if (id === 'wood') {

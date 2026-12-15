@@ -21,28 +21,29 @@ export function hedgeLayout(N: number): LeafPlacement[] {
     return (seed >>> 0) / 4294967296;
   };
   const leaves: LeafPlacement[] = [];
-  const perCell = N <= 12 ? 6 : N <= 18 ? 4 : 3;
+  // Two leaves per cell: enough to bend as caterpillars pass, few enough to stay calm.
+  const perCell = 2;
   allCells(N).forEach(({ p, n }, cell) => {
     const a = axisOf(n), b = (a + 1) % 3, c = (a + 2) % 3;
     const start = Math.floor(random() * 4);
     for (let k = 0; k < perCell; k++) {
       const corner = (start + k) % 4;
       const sx = corner & 1 ? 1 : -1, sy = corner & 2 ? 1 : -1;
-      const upper = k < 4;
+      const upper = k < 1;
       // Keep raised foliage in the corners of each cell. The centerlines
       // remain legible, including the thin Classic arrows.
       const u = sx * (0.29 + random() * 0.10);
       const v = sy * (0.29 + random() * 0.10);
       const position: V3 = [p[0] / 2, p[1] / 2, p[2] / 2];
       position[b] += u; position[c] += v;
-      position[a] += n[a] * (upper ? 0.048 + random() * 0.035 : 0.018);
+      position[a] += n[a] * (upper ? 0.03 + random() * 0.02 : 0.018);
       leaves.push({
         cell, position, normal: n,
         angle: Math.atan2(v, u) + (random() - 0.5) * 1.1 + (upper ? 0 : Math.PI * 0.65),
-        pitch: upper ? 0.10 + random() * 0.27 : 0.03,
+        pitch: upper ? 0.08 + random() * 0.14 : 0.03,
         width: upper ? 0.22 + random() * 0.10 : 0.24 + random() * 0.10,
         length: upper ? 0.42 + random() * 0.18 : 0.45 + random() * 0.13,
-        height: upper ? 0.32 + random() * 0.20 : 0.15,
+        height: upper ? 0.22 + random() * 0.12 : 0.15,
         shade: Math.floor(random() * 6),
       });
     }
