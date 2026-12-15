@@ -5,8 +5,9 @@ import type { LeafPlacement } from './hedge-layout.ts';
 type Theme = 'light' | 'dark';
 
 const LEAF_COLORS = {
-  light: ['#3e6739', '#527c40', '#698e47', '#7d9e51', '#8daf63', '#a0b978'],
-  dark: ['#294d32', '#365d39', '#49713e', '#5b8246', '#739453', '#8ba563'],
+  // A narrow range close to the moss surface, so the hedge reads as one soft bed.
+  light: ['#5c8445', '#618949', '#668e4d', '#6b9251', '#709655', '#769a5a'],
+  dark: ['#36573d', '#395b3f', '#3d5f42', '#416345', '#456748', '#496b4b'],
 };
 
 /** Curved blade with a raised central vein and soft, shaded edges.
