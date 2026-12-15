@@ -160,6 +160,8 @@ h1 {
   padding: 12px 24px; border-radius: 999px; border: none; cursor: pointer;
   background: var(--ink); color: var(--paper);
 }
+.done-card button.quiet { display: block; margin: 10px auto 0; background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.done-card button.quiet[hidden] { display: none; }
 
 /* Level-complete celebration. Each theme lends the card its own accent;
    perfect levels get a ring and streaks a single sheen across the card. */
