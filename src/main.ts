@@ -222,6 +222,7 @@ class Game {
     document.documentElement.dataset.look = this.look.id;
     this.ambient.intensity = dark ? 1.25 : 1.3;
     this.cube?.setLook(t, this.showGrid, this.look.surface);
+    for (const v of this.views) v.setAppearance(dark);
     this.effects.configure(this.look.surface, t, this.showEffects);
   }
 
@@ -337,6 +338,7 @@ class Game {
 
     for (const a of arrows) {
       const v = new ArrowView(a, N, arrowColor(this.palette, a.id), this.look.pieces);
+      v.setAppearance(this.theme() === 'dark');
       this.views.push(v);
       this.root.add(v.group);
     }
@@ -1061,7 +1063,7 @@ class Game {
     const animate = !this.reducedMotion.matches;
     const environmental = animate && this.showEffects;
     for (const v of this.views) {
-      v.update(dt, animate);
+      v.update(dt, animate, environmental);
       const edge = v.takeRelease();
       if (edge && environmental) this.effects.release(edge.multiplyScalar(CUBE_SIZE / this.level.N), new THREE.Vector3(...v.def.dir), v.headNormal(), arrowColor(this.palette, v.def.id));
     }

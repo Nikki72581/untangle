@@ -7,7 +7,7 @@ import type { PieceStyle } from './creatures';
  * default arrow colours. Light/dark appearance is chosen separately and
  * applies on top of any theme.
  */
-export type LookId = 'classic' | 'garden' | 'candy' | 'cabin' | 'winter' | 'zen';
+export type LookId = 'classic' | 'garden' | 'candy' | 'cabin' | 'winter' | 'zen' | 'neon';
 
 export interface Look {
   id: LookId;
@@ -26,6 +26,7 @@ export const LOOKS: Look[] = [
   { id: 'cabin', name: 'Woodland Cabin', description: 'Autumn arrows on warm wood', pieces: 'classic', surface: 'wood', palette: 'autumn' },
   { id: 'winter', name: 'Winter Frost', description: 'Cool arrows on frosted glass', pieces: 'classic', surface: 'frost', palette: 'night' },
   { id: 'zen', name: 'Zen Stone', description: 'River tones on soft stone', pieces: 'classic', surface: 'stone', palette: 'river' },
+  { id: 'neon', name: 'Neon', description: 'Glowing neon tubes on glass', pieces: 'neon', surface: 'neon', palette: 'neon' },
 ];
 
 export const lookById = (id: string | null) => LOOKS.find(l => l.id === id) ?? LOOKS[0];

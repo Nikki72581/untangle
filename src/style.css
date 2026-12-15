@@ -175,6 +175,8 @@ h1 {
 :root[data-theme='dark'][data-look='winter'] { --celebrate: #8fbfd6; }
 :root[data-look='zen'] { --celebrate: #8a7a5a; }
 :root[data-theme='dark'][data-look='zen'] { --celebrate: #b9a888; }
+:root[data-look='neon'] { --celebrate: #9b3fd6; }
+:root[data-theme='dark'][data-look='neon'] { --celebrate: #e070ff; }
 
 .done-card[data-tier] { position: relative; overflow: hidden; animation: settle 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .done-card[data-tier] > * { animation: rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
@@ -418,8 +420,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .look-candy .look-tile { background-size: 12px 11px, 12px 11px, auto; }
 .look-cabin { --prev-top: #f6ebdc; --prev-bottom: #ead8c1; --tile: repeating-linear-gradient(8deg, #e3c8a6 0 4px, #cba67e 5px, #e3c8a6 7px); --piece: #b4452e; }
 .look-winter { --prev-top: #f1f6f8; --prev-bottom: #e0ebef; --tile: linear-gradient(135deg, #f6ffff, #a7c8cf); --piece: #3e4d73; }
+.look-neon { --prev-top: #1a1530; --prev-bottom: #0d0b19; --tile: linear-gradient(135deg, #2b2552, #15122a 55%, #0c0a19); --piece: #ff3d9a; }
+.look-neon .look-tile { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(150, 130, 255, 0.22); }
+.look-neon .piece-preview { filter: drop-shadow(0 0 2px var(--piece)) drop-shadow(0 0 6px var(--piece)); }
+.look-neon .piece-preview i { height: 6px; top: 14.5px; background: linear-gradient(#ffd3ea, #ffd3ea) center / 100% 2px no-repeat, var(--piece); }
 .look-zen { --prev-top: #f5f0e6; --prev-bottom: #e9e1d2; --tile: radial-gradient(circle, #a2a59d 0 1px, transparent 2px) 0 0 / 6px 7px, #d5d5cf; --piece: #2f5d52; }
 :root[data-theme='dark'] .look-preview { filter: brightness(0.82) saturate(0.95); }
+/* Neon is already dark; dimming it would put its lights out. */
+:root[data-theme='dark'] .look-preview.look-neon { filter: none; }
 
 /* Illustrated piece swatches, independent from the actual WebGL skin. */
 .piece-preview { width: 62px; height: 35px; flex: none; position: relative; border-radius: 8px; background: var(--bar); }
@@ -432,6 +440,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .piece-candy i { height: 11px; top: 12px; box-shadow: inset 0 -2px 2px rgba(0, 0, 0, 0.15); background-image: repeating-linear-gradient(-55deg, transparent 0 4px, #fff4e6 4px 7px) !important; }
 .piece-candy b { clip-path: polygon(0 0, 100% 50%, 0 100%); border-radius: 4px; width: 18px; height: 22px; top: 6px; right: 6px; }
 .piece-candy em { display: none; }
+.piece-neon b { clip-path: polygon(0 0, 100% 50%, 0 100%); border-radius: 0; width: 16px; height: 17px; top: 9px; right: 9px; }
+.piece-neon em { display: none; }
 
 /* ---------- UI/UX pass: touch targets, readability, settings layout ---------- */
 
@@ -655,6 +665,22 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   --scene-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cg fill='none' stroke='%238f8572' stroke-opacity='0.3' stroke-width='1'%3E%3Cpath d='M0 6C50 -2 150 14 200 6'/%3E%3Cpath d='M0 18C50 10 150 26 200 18'/%3E%3Cpath d='M0 30C50 22 150 38 200 30'/%3E%3Cpath d='M0 42C50 34 150 50 200 42'/%3E%3Cpath d='M0 54C50 46 150 62 200 54'/%3E%3Cpath d='M0 66C50 58 150 74 200 66'/%3E%3Cpath d='M0 78C50 70 150 86 200 78'/%3E%3Cpath d='M0 90C50 82 150 98 200 90'/%3E%3Cpath d='M0 102C50 94 150 110 200 102'/%3E%3Cpath d='M0 114C50 106 150 122 200 114'/%3E%3Cpath d='M0 126C50 118 150 134 200 126'/%3E%3Cpath d='M0 138C50 130 150 146 200 138'/%3E%3Cpath d='M0 150C50 142 150 158 200 150'/%3E%3Cpath d='M0 162C50 154 150 170 200 162'/%3E%3Cpath d='M0 174C50 166 150 182 200 174'/%3E%3Cpath d='M0 186C50 178 150 194 200 186'/%3E%3Cpath d='M0 198C50 190 150 206 200 198'/%3E%3C/g%3E%3C/svg%3E");
   --scene-top: #24221f;
   --scene-bottom: #1a1917;
+}
+:root[data-look='neon'] {
+  /* Pale glass with two faint coloured glows, as if a sign were lit in daylight. */
+  --scene-art: radial-gradient(ellipse 60% 38% at 12% 18%, rgba(255, 61, 154, 0.10), transparent 70%),
+    radial-gradient(ellipse 62% 40% at 90% 84%, rgba(31, 200, 227, 0.12), transparent 70%),
+    radial-gradient(ellipse 75% 40% at 50% 54%, rgba(255, 255, 255, 0.55), transparent 72%);
+  --scene-top: #f4f1f9;
+  --scene-bottom: #e7e2f1;
+}
+:root[data-theme='dark'][data-look='neon'] {
+  /* Night: deep indigo with a magenta and a cyan haze, and a dim violet pool behind the cube. */
+  --scene-art: radial-gradient(ellipse 65% 40% at 8% 14%, rgba(255, 61, 154, 0.16), transparent 70%),
+    radial-gradient(ellipse 70% 42% at 94% 86%, rgba(31, 200, 227, 0.15), transparent 70%),
+    radial-gradient(ellipse 70% 38% at 50% 54%, rgba(130, 90, 255, 0.14), transparent 72%);
+  --scene-top: #110e1f;
+  --scene-bottom: #08070f;
 }
 /* The same scenery in the theme picker's previews. */
 .look-garden { --prev-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cdefs%3E%3Cg id='l'%3E%3Cpath d='M0 0C10-13 30-13 40 0C30 13 10 13 0 0Z'/%3E%3Cpath d='M3 0H36M14 0l6-5M14 0l6 5M24 0l5-4M24 0l5 4' fill='none' stroke='%23f4f8e8' stroke-opacity='.45' stroke-width='1.3' stroke-linecap='round'/%3E%3C/g%3E%3C/defs%3E%3Cg fill-opacity='0.55'%3E%3Cuse href='%23l' fill='%238fb26a' transform='translate(22 36) rotate(-28) scale(1.1)'/%3E%3Cuse href='%23l' fill='%236f9a52' transform='translate(120 22) rotate(18) scale(0.9)'/%3E%3Cuse href='%23l' fill='%23a9c787' transform='translate(176 70) rotate(-62) scale(1.2)'/%3E%3Cuse href='%23l' fill='%237ea85d' transform='translate(70 92) rotate(40) scale(1.0)'/%3E%3Cuse href='%23l' fill='%238fb26a' transform='translate(150 140) rotate(-12) scale(1.15)'/%3E%3Cuse href='%23l' fill='%236f9a52' transform='translate(24 150) rotate(64) scale(0.95)'/%3E%3Cuse href='%23l' fill='%23a9c787' transform='translate(96 176) rotate(-40) scale(1.05)'/%3E%3Cuse href='%23l' fill='%237ea85d' transform='translate(186 196) rotate(24) scale(0.8)'/%3E%3Cuse href='%23l' fill='%238fb26a' transform='translate(60 30) rotate(82) scale(0.7)'/%3E%3Cuse href='%23l' fill='%236f9a52' transform='translate(124 96) rotate(-80) scale(0.75)'/%3E%3Cuse href='%23l' fill='%23a9c787' transform='translate(8 208) rotate(-8) scale(0.8)'/%3E%3C/g%3E%3C/svg%3E"); }

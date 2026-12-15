@@ -23,6 +23,8 @@ export const PALETTES: Palette[] = [
   // Saturated sweets that read clearly on pastel icing.
   { id: 'candy', name: 'Candy', colors: ['#e2496f', '#3aa6d0', '#f29a2e', '#7d5cc6', '#2fa27a', '#f06b4f', '#d94fa6'] },
   { id: 'lavender', name: 'Lavender Fields', colors: ['#6f79a8', '#6b7a3f', '#7fb2c4', '#a888cf', '#e2735f', '#c99ab8'] },
+  // Bright tube colours that glow on dark glass and stay saturated on the light cube.
+  { id: 'neon', name: 'Neon', colors: ['#ff3d9a', '#1fc8e3', '#a855f7', '#f5b70f', '#2fd36b', '#ff7a2f', '#4f8dff'] },
   // Okabe–Ito colours: told apart with every common type of colour blindness.
   { id: 'contrast', name: 'High Contrast', colors: ['#e69f00', '#56b4e9', '#009e73', '#d55e00', '#0072b2', '#cc79a7', '#c9b200'] },
 ];

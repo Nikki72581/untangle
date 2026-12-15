@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
-import { HEAD_PLACEMENT, CANDY_RADIUS, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, FACE_TARGETS, caterpillarHeadGeometry, CATERPILLAR_HEAD_SQUASH, hasFace, shadeSkin, skinTone } from './creatures';
+import { HEAD_PLACEMENT, CANDY_RADIUS, isRound, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, FACE_TARGETS, caterpillarHeadGeometry, CATERPILLAR_HEAD_SQUASH, hasFace, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, FaceActivity } from './creatures';
 import { PIECE_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
@@ -26,6 +26,42 @@ function arrowHead(depth: number, bevel: number, segments: number) {
   return g;
 }
 const headGeo = arrowHead(0.03, 0.012, 2);
+// A slightly thicker, rounder tip for the neon tubes.
+const neonHeadGeo = arrowHead(0.05, 0.02, 2);
+
+/**
+ * Neon glow: a soft ribbon of light lying on the cube under each tube. Its
+ * alpha falls off across the ribbon (u) and fades out at both rounded ends (v).
+ * One small shared texture; no post-processing, so it stays cheap on phones.
+ */
+const GLOW_HALF = 0.42; // half-width of the light pool, in cells
+const GLOW_CAP = 0.3; // how far the pool runs past the tail, in cells
+let glowTexture: THREE.Texture | null = null;
+function glowMap() {
+  if (glowTexture) return glowTexture;
+  const W = 64, H = 64;
+  const data = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    const v = y / (H - 1);
+    // Ends: 0..0.25 and 0.75..1 ramp in and out; the middle is full.
+    const end = v < 0.25 ? v / 0.25 : v > 0.75 ? (1 - v) / 0.25 : 1;
+    for (let x = 0; x < W; x++) {
+      const u = Math.abs(x / (W - 1) * 2 - 1);
+      // Round the ends: distance from the centre line, stretched by the end ramp.
+      const d = Math.min(1, Math.hypot(u, 1 - end));
+      const a = Math.pow(Math.max(0, 1 - d), 1.8);
+      const i = (y * W + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = Math.round(a * 255);
+      data[i + 3] = 255;
+    }
+  }
+  glowTexture = new THREE.DataTexture(data, W, H);
+  glowTexture.magFilter = glowTexture.minFilter = THREE.LinearFilter;
+  glowTexture.needsUpdate = true;
+  return glowTexture;
+}
+const WHITE = new THREE.Color('#ffffff');
+const NEON_TMP = new THREE.Color();
 // A chunky, rounded arrow tip, like a pressed sweet. It shares the rope's
 // vertex-colour shading so it matches the body.
 const candyHeadGeo = (() => {
@@ -74,8 +110,8 @@ export function setEdgeShade(mat: THREE.MeshPhysicalMaterial, strength: number) 
 /** Surface finish per style. Classic stays matte; caterpillars get a soft velvet
  * sheen at their edges and candy a glossy sugar coat, so light shows their curvature. */
 function applyFinish(mat: THREE.MeshPhysicalMaterial, style: PieceStyle) {
-  setEdgeShade(mat, style === 'classic' ? 0 : style === 'candy' ? 0.22 : 0.3);
-  mat.roughness = style === 'candy' ? 0.35 : style === 'caterpillar' ? 0.62 : 0.6;
+  setEdgeShade(mat, style === 'classic' || style === 'neon' ? 0 : style === 'candy' ? 0.22 : 0.3);
+  mat.roughness = style === 'candy' ? 0.35 : style === 'caterpillar' ? 0.62 : style === 'neon' ? 0.3 : 0.6;
   mat.sheen = style === 'caterpillar' ? 0.7 : 0;
   mat.sheenRoughness = 0.45;
   mat.sheenColor.set('#fff4e0');
@@ -127,6 +163,11 @@ export class ArrowView {
   private rings = RING;
   private spacing = SPACING;
   private skinColorsReady = false;
+  /** Neon only: the pool of light under the tube. */
+  private halo: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+  private dark = false;
+  private glowPhase = 0;
+  private hum = 0;
 
   constructor(readonly def: ArrowDef, N: number, color: string, style: PieceStyle = 'classic') {
     this.buildPath(N);
@@ -144,6 +185,7 @@ export class ArrowView {
     this.headRig.add(this.head);
     this.group.add(this.body, this.tail, this.headRig);
     this.faceClock = 0;
+    this.glowPhase = (def.id * 2.399) % (Math.PI * 2);
     if (style === 'classic') this.layout();
     else this.setStyle(style);
   }
@@ -189,7 +231,7 @@ export class ArrowView {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
-    if (this.style !== 'classic') g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
+    if (isRound(this.style)) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
     const idx: number[] = [];
     for (let i = 0; i < this.count - 1; i++) {
       for (let j = 0; j < this.rings; j++) {
@@ -224,9 +266,10 @@ export class ArrowView {
     const right = new THREE.Vector3();
     const p = new THREE.Vector3();
     const nv = new THREE.Vector3();
-    // Caterpillars and candy are round, shaded bodies; classic arrows are flat.
-    const round = this.style !== 'classic';
-    const flat = round ? creatureThickness(this.style) : FLAT;
+    // Caterpillars and candy are round, shaded bodies; classic arrows are flat
+    // and neon tubes are slim, slightly rounded ribbons.
+    const round = isRound(this.style);
+    const flat = this.style === 'classic' ? FLAT : creatureThickness(this.style);
     const colors = this.skinColorsReady ? undefined : this.body.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
     // Candy stripes are cream whatever the piece's colour. Vertex colours
     // multiply the base colour, so a stripe uses cream / base per channel.
@@ -288,13 +331,48 @@ export class ArrowView {
     const hRight = new THREE.Vector3().crossVectors(hUp, h.tan);
     this.headRig.position.copy(h.pos);
     this.headRig.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hRight, hUp, h.tan));
+    if (this.halo) this.layoutGlow();
+  }
+
+  /** Lay the neon light pool on the cube under the tube, from just behind the
+   * tail to just past the arrow tip. Ends sit exactly on the texture's ramps. */
+  private layoutGlow() {
+    const halo = this.halo!;
+    const L = this.bodyLen;
+    const tip = 0.44 * PIECE_SCALE + GLOW_CAP * 0.6;
+    const stations: [number, number][] = [];
+    for (let k = 0; k <= 2; k++) stations.push([-GLOW_CAP + GLOW_CAP * k / 2, 0.25 * k / 2]);
+    const steps = Math.max(1, Math.ceil(L / 0.14));
+    for (let k = 1; k <= steps; k++) stations.push([L * k / steps, 0.25 + 0.5 * k / steps]);
+    for (let k = 1; k <= 2; k++) stations.push([L + tip * k / 2, 0.75 + 0.25 * k / 2]);
+    if (halo.geometry.getAttribute('position')?.count !== stations.length * 2) {
+      halo.geometry.dispose();
+      halo.geometry = glowGeometry(stations.length);
+    }
+    const pos = halo.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const uv = halo.geometry.getAttribute('uv') as THREE.BufferAttribute;
+    const right = new THREE.Vector3();
+    stations.forEach(([s, v], i) => {
+      const d = this.offset + s;
+      const smp = this.sample(Math.max(0, d));
+      if (d < 0) smp.pos.addScaledVector(smp.tan, d);
+      // Rest the light on the cube face, just above it.
+      smp.pos.addScaledVector(smp.nrm, 0.012 - LIFT);
+      right.crossVectors(smp.nrm, smp.tan).normalize();
+      pos.setXYZ(i * 2, smp.pos.x - right.x * GLOW_HALF, smp.pos.y - right.y * GLOW_HALF, smp.pos.z - right.z * GLOW_HALF);
+      pos.setXYZ(i * 2 + 1, smp.pos.x + right.x * GLOW_HALF, smp.pos.y + right.y * GLOW_HALF, smp.pos.z + right.z * GLOW_HALF);
+      uv.setXY(i * 2, 0, v);
+      uv.setXY(i * 2 + 1, 1, v);
+    });
+    pos.needsUpdate = uv.needsUpdate = true;
+    halo.geometry.computeBoundingSphere();
   }
 
   /** Change only the render skin; keep the exact path, offset, state and progress. */
   setStyle(style: PieceStyle) {
     if (style === this.style) return;
     this.style = style;
-    const round = style !== 'classic';
+    const round = isRound(style);
     // More samples only for the round bodies (finer still for candy stripes); Classic remains unchanged.
     this.rings = style === 'candy' ? 20 : round ? 16 : RING;
     this.spacing = style === 'candy' ? 0.03 : round ? 0.055 : SPACING;
@@ -305,8 +383,10 @@ export class ArrowView {
     this.mat.vertexColors = round;
     this.mat.needsUpdate = true;
     applyFinish(this.mat, style);
+    this.setHalo(style === 'neon');
+    this.paint();
     if (!hasFace(style)) {
-      this.head.geometry = style === 'candy' ? candyHeadGeo : headGeo;
+      this.head.geometry = style === 'candy' ? candyHeadGeo : style === 'neon' ? neonHeadGeo : headGeo;
       this.head.position.set(0, 0, 0);
       this.head.scale.setScalar(1);
       this.headRig.scale.setScalar(PIECE_SCALE);
@@ -360,6 +440,8 @@ export class ArrowView {
   dispose() {
     this.body.geometry.dispose();
     this.face?.material.dispose();
+    this.halo?.geometry.dispose();
+    this.halo?.material.dispose();
     this.mat.dispose();
   }
 
@@ -386,7 +468,53 @@ export class ArrowView {
 
   private paint() {
     this.mat.color.copy(this.base);
+    if (this.style === 'neon') {
+      // A hot, pale core in the dark; in light mode the tube keeps its full colour so it reads on the pale cube.
+      if (this.dark) this.mat.color.lerp(WHITE, 0.35);
+      else this.mat.color.multiplyScalar(0.86);
+    }
     if (this.marked) this.mat.color.lerp(MARK_GREY.setScalar(this.base.r * .3 + this.base.g * .59 + this.base.b * .11), MARK_FADE);
+    if (this.halo) this.halo.material.color.copy(this.base);
+  }
+
+  /** How strongly a neon tube is lit when nothing is happening to it. A marked
+   * (known-blocked) tube is switched almost off: dim core, faint glow. */
+  private neonRest() {
+    const lit = this.marked ? 0.12 : 1;
+    return { core: (this.dark ? 0.85 : 0.32) * lit, glow: (this.dark ? 0.9 : 0.42) * lit };
+  }
+
+  private setHalo(on: boolean) {
+    if (on && !this.halo) {
+      const material = new THREE.MeshBasicMaterial({
+        color: this.base, alphaMap: glowMap(), transparent: true, depthWrite: false,
+        blending: this.dark ? THREE.AdditiveBlending : THREE.NormalBlending,
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      });
+      this.halo = new THREE.Mesh(glowGeometry(2), material);
+      this.halo.raycast = () => {};
+      this.halo.renderOrder = -1;
+      this.halo.frustumCulled = false;
+      this.group.add(this.halo);
+    } else if (!on && this.halo) {
+      this.group.remove(this.halo);
+      this.halo.geometry.dispose();
+      this.halo.material.dispose();
+      this.halo = null;
+      this.mat.emissive.setRGB(0, 0, 0);
+    }
+  }
+
+  /** Light or dark appearance. Neon glows additively in the dark and as a soft
+   * coloured wash in light mode, where adding light would vanish into the pale cube. */
+  setAppearance(dark: boolean) {
+    if (this.dark === dark) return;
+    this.dark = dark;
+    if (this.halo) {
+      this.halo.material.blending = dark ? THREE.AdditiveBlending : THREE.NormalBlending;
+      this.halo.material.needsUpdate = true;
+    }
+    this.paint();
   }
 
   flash() {
@@ -424,7 +552,8 @@ export class ArrowView {
     this.layout();
   }
 
-  update(dt: number, animateFaces = true) {
+  /** `ambient` allows the gentle idle hum of neon tubes (Ambient effects on, no Reduce Motion). */
+  update(dt: number, animateFaces = true, ambient = animateFaces) {
     if (this.state === 'gone') return;
     let moved = false;
     if (this.state === 'exiting') {
@@ -459,12 +588,22 @@ export class ArrowView {
 
     // Feedback: a terracotta pulse when blocking, a soft colour pulse for hints.
     const e = this.mat.emissive.setRGB(0, 0, 0);
+    let boost = 0;
     if (this.flashT > 0) {
       this.flashT -= dt;
       e.copy(FLASH).multiplyScalar(0.7 * Math.max(0, this.flashT / 0.8) * (0.6 + 0.4 * Math.sin(this.flashT * 30)));
     } else if (this.glowT > 0) {
       this.glowT -= dt;
-      e.copy(this.base).multiplyScalar(0.5 * (0.5 + 0.5 * Math.sin(this.glowT * 9)) * Math.min(1, this.glowT));
+      boost = (0.5 + 0.5 * Math.sin(this.glowT * 9)) * Math.min(1, this.glowT);
+      e.copy(this.base).multiplyScalar(0.5 * boost);
+    }
+    if (this.halo) {
+      // Neon: the tube lights itself, with a slow, barely-there hum when ambient effects are on.
+      if (ambient) this.hum += dt; else this.hum = 0;
+      const hum = ambient ? 1 + 0.07 * Math.sin(this.hum * 2.1 + this.glowPhase) : 1;
+      const rest = this.neonRest();
+      e.add(NEON_TMP.copy(this.mat.color).multiplyScalar(rest.core * hum));
+      this.halo.material.opacity = Math.min(1, (rest.glow * hum + boost * 0.5)) * this.mat.opacity;
     }
   }
 
@@ -497,4 +636,18 @@ function caterpillarDetail(s: number, cy: number) {
   const fold = 0.5 - 0.5 * Math.cos(s * Math.PI * 2 / 0.42); // 0 on a lobe, 1 in a crease
   const crest = (1 - fold) * Math.pow(Math.max(0, cy), 2);
   return -0.105 * Math.pow(fold, 1.6) + 0.085 * crest;
+}
+
+/** A two-vertex-wide ribbon with `stations` rows; positions and UVs are set by layoutGlow(). */
+function glowGeometry(stations: number) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(stations * 6), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(stations * 4), 2));
+  const idx: number[] = [];
+  for (let i = 0; i < stations - 1; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    idx.push(a, c, b, b, c, d);
+  }
+  g.setIndex(idx);
+  return g;
 }

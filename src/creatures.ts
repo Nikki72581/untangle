@@ -3,8 +3,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** How the puzzle pieces are drawn. Chosen by the theme (src/themes.ts).
  * Classic: flat arrows. Caterpillar: sculpted creatures with faces.
- * Candy: round, glossy candy ropes with spiral stripes and a chunky arrow tip. */
-export type PieceStyle = 'classic' | 'caterpillar' | 'candy';
+ * Candy: round, glossy candy ropes with spiral stripes and a chunky arrow tip.
+ * Neon: slim glowing tubes that cast a soft pool of coloured light on the cube. */
+export type PieceStyle = 'classic' | 'caterpillar' | 'candy' | 'neon';
+/** Round, vertex-shaded bodies (as opposed to the flat swept arrows). */
+export const isRound = (style: PieceStyle) => style === 'caterpillar' || style === 'candy';
 export type Expression = 'calm' | 'blink' | 'worried' | 'happy' | 'curious' | 'sleepy';
 type Creature = 'caterpillar';
 export const hasFace = (style: PieceStyle): style is Creature => style === 'caterpillar';
@@ -85,6 +88,7 @@ export const caterpillarHeadGeometry = headGeometry('caterpillar');
 /** All dimensions remain within the existing scaled piece footprint. */
 export function creatureRadius(style: PieceStyle, s: number) {
   if (style === 'classic') return 0.16;
+  if (style === 'neon') return NEON_RADIUS;
   if (style === 'candy') return CANDY_RADIUS;
   const t = Math.min(1, Math.max(0, s) / 0.24);
   const ease = t * t * (3 - 2 * t);
@@ -94,7 +98,9 @@ export function creatureRadius(style: PieceStyle, s: number) {
 export const CANDY_RADIUS = 0.15;
 // Caterpillars lie low on the hedge (a soft oval, not a full tube), so on an edge
 // it is clear which ones sit in a path and which only overhang from the next face.
-export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : style === 'candy' ? 0.82 : 0.5;
+export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : style === 'candy' ? 0.82 : style === 'neon' ? 0.45 : 0.5;
+/** Neon tubes are slimmer than classic arrows, so the glow around them reads as light. */
+export const NEON_RADIUS = 0.12;
 /** Vertical squash of the caterpillar's head, matching the lower body. */
 export const CATERPILLAR_HEAD_SQUASH = 0.76;
 
