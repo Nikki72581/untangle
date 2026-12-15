@@ -19,6 +19,16 @@ export function completedDates(value: unknown): string[] {
   return Array.isArray(value) ? [...new Set(value.filter(validDate))].sort() : [];
 }
 
+/**
+ * Which date Daily should open on. Normally today, but a puzzle begun yesterday
+ * and not finished stays open: midnight UTC falls in the evening in the Americas.
+ * `begun` says whether a date has an unfinished attempt worth keeping.
+ */
+export function dailyToOpen(today: string, completed: ReadonlySet<string>, begun: (date: string) => boolean): string {
+  const yesterday = dayOffset(today, -1);
+  return !completed.has(yesterday) && begun(yesterday) ? yesterday : today;
+}
+
 export function dailyStats(value: unknown, today = dailyDate()) {
   const dates = completedDates(value).filter((date) => date <= today);
   const done = new Set(dates);

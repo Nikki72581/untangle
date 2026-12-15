@@ -36,6 +36,7 @@ The cube's grid grows with the arrow count while the cube stays the same size on
 - **Perfect levels:** clear a Challenge or Practice level with no blocked taps to earn a bonus heart for the next level. Unused bonus hearts carry over (up to two, so five hearts max) and are spent first. Every three perfect levels in a row also adds one undo for the next level. Running out of hearts empties the bonus.
 - **Undo** takes back your last move (3 per level in Challenge, unlimited successful moves in Zen).
 - **Hint** (light bulb) turns the cube to an arrow that can leave right now.
+- **Keyboard:** Tab to the cube, then the arrow keys turn it, N and P move between the pieces facing you, Enter slides one off. H is a hint, Cmd/Ctrl+Z undoes, Esc opens the menu.
 - **Menu:** the game opens on a title screen (Play / Continue, Restart level, Settings, Install app, New game). The pause button (top left) or Esc opens the same menu during play.
 
 **Play modes:** Challenge keeps the original rules. Zen offers the same puzzles without lost hearts or undo limits. Switch modes from the menu; each has separate saved progress and the last-used mode is remembered. New game and Restart apply only to the selected mode. A skippable guided introduction appears for first-time players on level 1. Open How to Play → Guide Me to repeat it on the current puzzle without resetting progress.
@@ -99,16 +100,16 @@ Import the GitHub repo at vercel.com/new; it detects Vite (build `npm run build`
 
 ## Daily puzzles and progress
 
-Daily mode uses a fixed medium-difficulty generator (v1), seeded by the UTC calendar date. A different puzzle becomes available at midnight UTC everywhere. Unlike the legacy numbered levels, the daily generator uses a deterministic Fisher–Yates shuffle so browser sorting algorithms cannot change the puzzle. It has three hearts and three undos per attempt; retries are unlimited. Each date has its own save slot. An active attempt retains its date until the player returns to the menu or reloads; completion counts for the date the attempt started. Completing a date records it once; the completed puzzle cannot be played again that day. Challenge and Zen are independent.
+Daily mode uses a fixed medium-difficulty generator (v1), seeded by the UTC calendar date. A different puzzle becomes available at midnight UTC everywhere. Unlike the legacy numbered levels, the daily generator uses a deterministic Fisher–Yates shuffle so browser sorting algorithms cannot change the puzzle. It has three hearts and three undos per attempt; retries are unlimited. Each date has its own save slot. An unfinished attempt stays open until the end of the following UTC day, through the menu and reloads, and counts for the date it started; the menu offers a way to go to today's puzzle instead. Completing a date records it once; the completed puzzle cannot be played again that day. Challenge and Zen are independent.
 
-My Progress displays unique completed dates, current and longest daily streaks, a 14-day UTC calendar, and cleared campaign levels in the current Challenge and Zen runs. A streak remains active through the following day until that day is missed. Future-dated records are excluded from statistics. All data is local to the device, not synchronized between devices. Resetting a campaign resets only its own current-run count, not daily history.
+My Progress displays unique completed dates, current and longest daily streaks, a 14-day UTC calendar, cleared levels in the current Challenge, Zen and Practice runs, and the best run of perfect levels. A streak remains active through the following day until that day is missed. Future-dated records are excluded from statistics. All data is local to the device, not synchronized between devices. Resetting a campaign resets only its own current-run count, not daily history.
 
 ### Daily regression checks
 
 - Confirm two browsers generate the same daily layout for the same UTC date and a different layout the next day. Check reverse-order removal remains valid.
 - Switch between all three modes after making moves. Reload, restart and retry Daily; confirm campaign saves remain intact. Spend three undos in Daily and verify the fourth is unavailable.
 - Complete Daily, reopen the menu and reload. It must show Completed and count the date once. Switch modes and back. Try a new date and verify its own save and completion.
-- Cross midnight UTC during a puzzle; completion counts for the start date, then the menu offers the next date. Miss a day and verify the streak resets, but longest streak and total are preserved.
+- Cross midnight UTC during a puzzle; pause and reload; the same puzzle continues and completion counts for the start date, then the menu offers the next date. Miss a day and verify the streak resets, but longest streak and total are preserved.
 - Open My Progress on a narrow phone and with light/dark appearance. Check calendar labels and campaign reset behavior.
 
 Run the pure calendar and puzzle generator tests with `npm test` (Node 22.6+ with type stripping support). Full browser/device validation remains separate.

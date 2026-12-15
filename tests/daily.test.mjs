@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dailyDate, dayOffset, completedDates, dailyStats } from '../src/daily.ts';
+import { dailyDate, dayOffset, completedDates, dailyStats, dailyToOpen } from '../src/daily.ts';
 import { generateDailyLevel, generatePracticeLevel, findBlocker, occupancy } from '../src/level.ts';
 
 test('UTC dates and leap day rollover', () => {
@@ -54,4 +54,12 @@ test('practice uses the selected tier, distinct stable seeds and solvable boards
       rest.pop();
     }
   }
+});
+
+test('an unfinished daily stays open past midnight UTC, for one day', () => {
+  const only = (...dates) => (date) => dates.includes(date);
+  assert.equal(dailyToOpen('2026-12-16', new Set(), only('2026-12-15')), '2026-12-15');
+  assert.equal(dailyToOpen('2026-12-16', new Set(['2026-12-15']), only('2026-12-15')), '2026-12-16');
+  assert.equal(dailyToOpen('2026-12-16', new Set(), only()), '2026-12-16');
+  assert.equal(dailyToOpen('2026-12-17', new Set(), only('2026-12-15')), '2026-12-17');
 });

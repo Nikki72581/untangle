@@ -73,13 +73,15 @@
       </aside>
 
       <section class="stage" id="stage">
-        <canvas id="scene" aria-label="Untangle puzzle cube"></canvas>
+        <canvas id="scene" tabindex="0" role="application" aria-label="Puzzle cube. N and P move between the pieces facing you, Enter slides one off, the arrow keys turn the cube."></canvas>
+        <span class="key-ring" id="keyRing" aria-hidden="true" hidden></span>
         <button class="icon-btn reset-view" id="resetView" aria-label="Reset cube view and zoom" title="Reset view">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path d="m12 7 5 3v5l-5 3-5-3v-5zM7 10l5 3 5-3m-5 3v5"/></svg>
         </button>
       </section>
 
       <p class="hint" id="hint" role="status" aria-live="polite">DRAG TO TURN · TAP A PIECE · IT SLIDES WHERE IT FACES</p>
+      <p class="sr-only" id="say" aria-live="polite"></p>
 
       <!-- Menu: the title screen at launch, and the pause screen during play -->
       <section class="menu" id="menu" hidden>
@@ -123,8 +125,10 @@
           <div class="stat-grid campaign-stats">
             <div><strong id="statChallenge">0</strong><span>CHALLENGE LEVELS</span></div>
             <div><strong id="statZen">0</strong><span>ZEN LEVELS</span></div>
+            <div><strong id="statPractice">0</strong><span>PRACTICE LEVELS</span></div>
+            <div><strong id="statPerfect">0</strong><span>PERFECTS IN A ROW</span></div>
           </div>
-          <p class="setting-note">Progress is stored on this device. Campaign counts reflect the current run.</p>
+          <p class="setting-note">Progress is stored on this device. Level counts reflect the current run. The last number is your best run of perfect levels.</p>
           <button class="menu-btn back" data-back>BACK</button>
         </div>
 
@@ -139,6 +143,7 @@
             <li>Clear a level with no blocked taps and you earn a bonus heart for the next one. Unused bonus hearts carry over (up to two), and every three perfect levels in a row adds an extra undo. Running out of hearts resets the bonus.</li>
             <li>Daily offers one shared medium puzzle per UTC date, with Challenge rules and unlimited retries. Complete it to extend your streak.</li>
             <li>Practice lets you pick a fixed difficulty, with three hearts and three undos. Each difficulty saves its own run.</li>
+            <li>On a keyboard: the arrow keys turn the cube, N and P move between the pieces facing you, Enter slides one off, H gives a hint, Ctrl or Cmd+Z undoes and Esc opens the menu.</li>
           </ol>
           <div class="menu-buttons"><button class="menu-btn primary" id="guideStart">GUIDE ME</button><button class="menu-btn" data-back>BACK</button></div>
         </div>

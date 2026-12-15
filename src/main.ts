@@ -7,7 +7,7 @@ import { cellKey } from './cube';
 import { setupPwa } from './pwa';
 import { MATCH_THEME, PALETTES, arrowColor, paletteById } from './palettes';
 import { ArrowDef, Level, findBlocker, generateLevel, generateDailyLevel, generatePracticeLevel, occupancy } from './level';
-import { completedDates, dailyDate, dailyStats } from './daily';
+import { completedDates, dailyDate, dailyStats, dailyToOpen } from './daily';
 import type { Difficulty } from './level';
 import { Feedback } from './feedback';
 import { Effects } from './effects';
@@ -182,9 +182,12 @@ class Game {
     this.feedback.setSound(store.read(SOUND_KEY) === 'on');
     this.feedback.setHaptics(store.read(HAPTICS_KEY) !== 'off');
     this.setupInput();
+    this.setupKeys();
     this.setupUI();
     new ResizeObserver(() => this.resize()).observe($('stage'));
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
+
+    document.fonts?.ready.then(() => this.showLabel()); // measure again in the real font
 
     // Pick up exactly where the player left off, then open on the title screen.
     this.loadModeProgress();
@@ -195,7 +198,7 @@ class Game {
     addEventListener('pagehide', () => this.save());
     // Refresh an already-open daily menu across midnight without interrupting play.
     window.setInterval(() => {
-      if (this.mode === 'daily' && !this.over && !$('menu').hidden && !$('menuMain').hidden && this.dailyDay !== dailyDate()) this.openMenu();
+      if (this.mode === 'daily' && !this.over && !$('menu').hidden && !$('menuMain').hidden && this.dailyDay !== this.dailyToOpen()) this.openMenu();
     }, 15000);
     this.renderer.setAnimationLoop(() => this.tick());
   }
@@ -261,10 +264,26 @@ class Game {
     store.set(DAILY_COMPLETED_KEY, [...this.completed].sort());
   }
 
+  /** Today, or yesterday while its puzzle is still unfinished. */
+  private dailyToOpen() {
+    this.refreshCompletions();
+    return dailyToOpen(dailyDate(), this.completed, (date) => {
+      const s = store.get<Partial<Save>>('untangle.daily.v1.save.' + date);
+      return !!s && ((s.history?.length ?? 0) > 0 || (s.removed?.length ?? 0) > 0 || (s.undosLeft ?? MAX_UNDOS) < MAX_UNDOS);
+    });
+  }
+  /** Older unfinished dailies can't be opened any more, so they needn't take up space. */
+  private tidyDaily() {
+    const prefix = 'untangle.daily.v1.save.';
+    try {
+      for (const k of Object.keys(localStorage)) if (k.startsWith(prefix) && k.slice(-10) < this.dailyDay) localStorage.removeItem(k);
+    } catch { /* private mode */ }
+  }
+
   private loadModeProgress() {
     if (this.mode === 'daily') {
-      this.dailyDay = dailyDate();
-      this.refreshCompletions();
+      this.dailyDay = this.dailyToOpen();
+      this.tidyDaily();
       this.loadLevel(Number(this.dailyDay.replaceAll('-', '')), true);
       return;
     }
@@ -318,6 +337,7 @@ class Game {
     this.removed.clear();
     this.history = [];
     this.marks.clear();
+    this.picked = null;
     const bank = this.rewards();
     this.maxHearts = MAX_HEARTS + bank.bonusHearts;
     this.maxUndos = MAX_UNDOS + bank.bonusUndos;
@@ -450,6 +470,7 @@ class Game {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.controls.maxDistance = Math.max(CUBE_SIZE * 5, this.fitDistance() * 1.4);
+    this.showLabel();
   }
 
   // ---------- gameplay ----------
@@ -667,6 +688,77 @@ class Game {
     window.addEventListener('blur', () => { pointers.clear(); down = null; });
   }
 
+  // ---------- keyboard ----------
+
+  /** The piece picked with the keyboard, ringed on the cube. */
+  private picked: number | null = null;
+
+  private setupKeys() {
+    this.canvas.addEventListener('keydown', (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || !this.canPlay()) return;
+      const turns: Record<string, [number, number]> = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+      const turn = turns[e.key], key = e.key.toLowerCase();
+      if (turn) {
+        // About an eighth of a turn per press, whatever the size of the screen.
+        const step = this.canvas.clientHeight / 8 / this.controls.rotateSpeed;
+        this.camAnim = null;
+        this.controls.drag(turn[0] * step, turn[1] * step);
+      } else if (key === 'n' || key === 'p') this.pickNext(key === 'n' ? 1 : -1);
+      else if (key === 'enter' || key === ' ') {
+        if (e.repeat) { e.preventDefault(); return; } // holding the key mustn't spend hearts
+        if (this.picked === null || this.removed.has(this.picked) || !this.ahead(this.picked)) this.pickNext(1);
+        else this.slidePicked(this.picked);
+      } else return;
+      e.preventDefault();
+    });
+    this.canvas.addEventListener('pointerdown', () => { this.picked = null; });
+  }
+
+  /** Is the head of this piece on a side that faces the player? */
+  private ahead(id: number) {
+    return this.views[id].headNormal().dot(this.camera.position.clone().normalize()) > 0.2;
+  }
+  /** Where the head of a piece is on the canvas, in pixels. */
+  private headOnScreen(id: number) {
+    const { cells } = this.views[id].def, p = cells[cells.length - 1].p;
+    const at = this.root.localToWorld(new THREE.Vector3(p[0], p[1], p[2]).multiplyScalar(0.5)).project(this.camera);
+    return { x: ((at.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - at.y) / 2) * this.canvas.clientHeight };
+  }
+
+  /** Step through the pieces facing the player, from the top of the screen down. */
+  private pickNext(step: number) {
+    const row = this.canvas.clientHeight / 24;
+    const list = this.remaining().filter((a) => this.views[a.id].state === 'idle' && this.ahead(a.id))
+      .map((a) => { const at = this.headOnScreen(a.id); return { id: a.id, x: at.x, y: Math.round(at.y / row) }; })
+      .sort((a, b) => a.y - b.y || a.x - b.x);
+    if (!list.length) { this.picked = null; this.tell('No pieces on this side. Turn the cube with the arrow keys.'); return; }
+    const at = list.findIndex((a) => a.id === this.picked);
+    const next = at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length;
+    this.picked = list[next].id;
+    const clear = !findBlocker(this.views[this.picked].def, occupancy(this.remaining()), this.level.N);
+    this.tell(`Piece ${next + 1} of ${list.length} on this side, ${clear ? 'path clear' : 'blocked'}`);
+  }
+
+  private slidePicked(id: number) {
+    this.tap(id);
+    if (this.removed.has(id)) {
+      this.picked = null;
+      this.tell(this.over ? 'All pieces are off' : `It slid off. ${this.remaining().length} left`);
+    }
+  }
+
+  private tell(text: string) { $('say').textContent = text; }
+
+  /** Keep the ring on the picked piece as the cube turns. Only shown while the cube has keyboard focus. */
+  private drawKeyRing() {
+    const ring = $('keyRing'), id = this.picked;
+    const show = id !== null && !this.removed.has(id) && document.activeElement === this.canvas && this.canPlay() && this.ahead(id);
+    if (ring.hidden === show) ring.hidden = !show;
+    if (!show) return;
+    const { x, y } = this.headOnScreen(id);
+    ring.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  }
+
   private pick(x: number, y: number) {
     const r = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
@@ -720,12 +812,11 @@ class Game {
   /** The title screen at launch and the pause screen during play (like Sandfall's). */
   private openMenu() {
     if (this.over) return;
-    if (this.mode === 'daily' && this.dailyDay !== dailyDate()) {
+    if (this.mode === 'daily') {
+      const was = this.dailyComplete();
       this.save();
-      this.loadModeProgress();
-    } else if (this.mode === 'daily' && !this.dailyComplete()) {
-      this.refreshCompletions();
-      if (this.dailyComplete()) this.loadModeProgress();
+      // A new day's puzzle, unless yesterday's is still being played.
+      if (this.dailyToOpen() !== this.dailyDay || this.dailyComplete() !== was) this.loadModeProgress();
     }
     const started = this.history.length > 0 || this.undosLeft < this.maxUndos;
     const pct = Math.round((this.removed.size / this.level.arrows.length) * 100);
@@ -734,6 +825,8 @@ class Game {
     const daily = this.mode === 'daily';
     const complete = this.dailyComplete();
     $('mRestart').hidden = !started || complete;
+    const late = this.mode === 'daily' && !complete && this.dailyDay !== dailyDate();
+    $('mRestart').textContent = late ? "GO TO TODAY'S PUZZLE" : this.mode === 'daily' ? 'RESTART PUZZLE' : 'RESTART LEVEL';
     const practice = this.mode === 'practice';
     $('mNew').hidden = daily;
     $('practicePicker').hidden = !practice;
@@ -744,17 +837,44 @@ class Game {
       $('mContinueLabel').textContent = 'COMPLETED';
       $('mContinueSub').textContent = 'A new puzzle at midnight UTC';
     }
-    const run = practice ? `${this.practiceTier} Practice` : this.mode === 'zen' ? 'Zen' : 'Challenge';
-    $('confirmTitle').textContent = `Start ${run} over from level 1?`;
-    $('confirmText').textContent = `Only your ${run} progress will be reset.`;
     document.querySelectorAll<HTMLButtonElement>('#modePicker button').forEach((b) => {
       const active = b.dataset.mode === this.mode;
       b.classList.toggle('on', active);
       b.setAttribute('aria-pressed', String(active));
     });
-    $('modeDescription').textContent = daily ? `${this.dailyDay} · One shared puzzle a day (UTC).` : practice ? 'Choose a difficulty. Each tier saves separately and banks its own bonus hearts.' : this.mode === 'zen' ? 'No lives to lose. No limits on undo.' : 'Three hearts and three undos per level. A level with no blocked taps earns a bonus heart.';
+    $('modeDescription').textContent = late ? `${this.dailyDay} · Yesterday's puzzle is still open. It counts for its own day.` : daily ? `${this.dailyDay} · One shared puzzle a day (UTC).` : practice ? 'Choose a difficulty. Each tier saves separately and banks its own bonus hearts.' : this.mode === 'zen' ? 'No lives to lose. No limits on undo.' : 'Three hearts and three undos per level. A level with no blocked taps earns a bonus heart.';
     $('menu').hidden = false;
     this.showPane('menuMain');
+  }
+
+  private confirmAction: (() => void) | null = null;
+  private askConfirm(title: string, text: string, yes: string, action: () => void) {
+    $('confirmTitle').textContent = title;
+    $('confirmText').textContent = text;
+    $('confirmYes').textContent = yes;
+    this.confirmAction = action;
+    this.showPane('menuConfirm');
+  }
+
+  /** `close` puts the menu away. Yesterday's daily can't be restarted, only left for today's. */
+  private askRestart(close: () => void) {
+    if (this.mode === 'daily' && this.dailyDay !== dailyDate()) {
+      this.askConfirm("Go to today's puzzle?", "Yesterday's puzzle will be put away unfinished.", "TODAY'S PUZZLE", () => {
+        store.remove(this.saveKey());
+        this.loadModeProgress();
+        this.openMenu(); // keeps the menu right if today's is already solved
+        close();
+      });
+      return;
+    }
+    this.askConfirm(this.mode === 'daily' ? "Restart today's puzzle?" : `Restart level ${this.level.number}?`,
+      'Your progress on it will be cleared.', 'RESTART', () => { close(); this.loadLevel(this.level.number); });
+  }
+
+  private askNewGame(close: () => void) {
+    const tier = this.practiceTier[0].toUpperCase() + this.practiceTier.slice(1);
+    const run = this.mode === 'practice' ? `${tier} Practice` : this.mode === 'zen' ? 'Zen' : 'Challenge';
+    this.askConfirm(`Start ${run} over from level 1?`, `Only your ${run} progress will be reset.`, 'START OVER', () => { close(); this.loadLevel(1); });
   }
 
   private showStats() {
@@ -770,6 +890,10 @@ class Game {
     // For the active campaign, use live progress if storage is unavailable.
     $('statChallenge').textContent = this.mode === 'challenge' ? String(this.level.number - 1) : campaign(LEVEL_KEY);
     $('statZen').textContent = this.mode === 'zen' ? String(this.level.number - 1) : campaign(ZEN_LEVEL_KEY);
+    const tiers = DIFFICULTIES.map((d) => `untangle.practice.v1.${d}.level`);
+    $('statPractice').textContent = String(tiers.reduce((sum, key) => sum + Number(campaign(key)), 0));
+    const runs = ['challenge', ...DIFFICULTIES.map((d) => `practice.${d}`)];
+    $('statPerfect').textContent = String(Math.max(...runs.map((r) => parseRewards(store.get<unknown>(`untangle.rewards.v1.${r}`)).bestStreak)));
     const calendar = $('dailyCalendar');
     calendar.replaceChildren();
     for (const day of stats.calendar) {
@@ -789,12 +913,12 @@ class Game {
       if (this.dailyComplete()) { this.showPane('menuMain'); return; }
       const hadFocus = $('menu').contains(document.activeElement);
       $('menu').hidden = true;
-      if (hadFocus) $('menuBtn').focus({ preventScroll: true });
+      if (hadFocus) this.canvas.focus({ preventScroll: true });
     };
 
     $('menuBtn').addEventListener('click', () => this.openMenu());
     $('mContinue').addEventListener('click', () => {
-      if (this.mode === 'daily' && this.dailyDay !== dailyDate()) this.openMenu();
+      if (this.mode === 'daily' && this.dailyDay !== this.dailyToOpen()) this.openMenu();
       if (this.dailyComplete()) return;
       close();
       if ((this.mode === 'challenge' || this.mode === 'zen') && !this.guideSeen && !this.guideStep && this.level.number === 1 && this.history.length === 0) this.startGuide();
@@ -812,15 +936,19 @@ class Game {
       this.save();
       this.setHint('VIEW RESET · DRAG TO TURN', true);
     });
-    $('mRestart').addEventListener('click', () => { close(); this.loadLevel(this.level.number); });
+    $('mRestart').addEventListener('click', () => this.askRestart(close));
     $('mSettings').addEventListener('click', () => this.showPane('menuSettings'));
     $('mGames').addEventListener('click', () => this.showPane('menuGames'));
-    $('mNew').addEventListener('click', () => this.showPane('menuConfirm'));
-    $('confirmYes').addEventListener('click', () => { close(); this.loadLevel(1); });
+    $('mNew').addEventListener('click', () => this.askNewGame(close));
+    $('confirmYes').addEventListener('click', () => { const yes = this.confirmAction; this.confirmAction = null; yes?.(); });
     $('menu').querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => this.showPane('menuMain')));
-    // Esc opens and closes the menu.
+    // Esc opens and closes the menu, Cmd/Ctrl+Z undoes, H asks for a hint.
     addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || !$('done').hidden || !$('installSheet').hidden) return;
+      if (!$('done').hidden || !$('installSheet').hidden) return;
+      const key = e.key.toLowerCase(), command = e.metaKey || e.ctrlKey;
+      if (command && !e.shiftKey && key === 'z') { e.preventDefault(); this.undo(); return; }
+      if (key === 'h' && !command && !e.altKey && $('menu').hidden) { this.hint(); return; }
+      if (e.key !== 'Escape') return;
       if ($('menu').hidden) this.openMenu();
       else if ($('menuMain').hidden) this.showPane('menuMain');
       else close();
@@ -972,7 +1100,7 @@ class Game {
   private updateHUD() {
     const total = this.level.arrows.length;
     const left = total - this.removed.size;
-    $('sub').textContent = `${this.levelLabel()} · ${left} LEFT`;
+    this.showLabel(left);
     const pct = Math.round((this.removed.size / total) * 100);
     $('barFill').style.width = `${pct}%`;
     $('pct').textContent = `${pct}%`;
@@ -991,6 +1119,17 @@ class Game {
     $('undoCount').textContent = zen ? '∞' : String(this.undosLeft);
     $('undoBtn').setAttribute('aria-label', zen ? 'Undo last cleared arrow (unlimited)' : `Undo the last move (${this.undosLeft} left)`);
     $<HTMLButtonElement>('undoBtn').disabled = (!zen && this.undosLeft <= 0) || this.history.length === 0 || this.over || this.dailyComplete();
+  }
+
+  /** The line under the title, in a shorter form when it would run into the buttons beside it. */
+  private showLabel(left = this.remaining().length) {
+    const el = $('sub'), label = this.levelLabel(), text = document.createRange();
+    for (const form of [`${label} · ${left} LEFT`, label, label.split(' · ').slice(0, -1).join(' · ') || label]) {
+      el.textContent = form;
+      text.selectNodeContents(el);
+      // It may use the little gap beside the buttons, but not go under them.
+      if (text.getBoundingClientRect().width <= el.clientWidth + 10) break;
+    }
   }
 
   /** e.g. "LEVEL 7 · HARD" */
@@ -1112,6 +1251,7 @@ class Game {
       (this.cube.shadow.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.smoothstep(up, 0.05, 0.45);
     }
     this.renderer.render(this.scene, this.camera);
+    this.drawKeyRing();
   }
 }
 
