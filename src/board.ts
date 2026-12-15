@@ -4,7 +4,7 @@ import { Hedge } from './hedge';
 
 export type Theme = 'light' | 'dark';
 /** Cube surfaces. Each theme (src/themes.ts) picks one. */
-export type MaterialId = 'paper' | 'garden' | 'wood' | 'stone' | 'frost' | 'icing';
+export type MaterialId = 'paper' | 'garden' | 'wood' | 'stone' | 'frost' | 'icing' | 'neon';
 
 // Matches Sandfall's paper tones (frame / line / yard dot) in each theme.
 const PALETTE = {
@@ -18,6 +18,8 @@ const SURFACES = {
   wood: { light: ['#e3c8a6', '#b88f65', '#cba67e', '#f5dfbe'], dark: ['#69503b', '#493829', '#93714e', '#b09372'], roughness: 0.82 },
   stone: { light: ['#d5d5cf', '#a2a59d', '#bcc0b6', '#f4f2e9'], dark: ['#535b5c', '#333e40', '#78817f', '#a0aaa5'], roughness: 0.94 },
   frost: { light: ['#d7e9e8', '#a7c8cf', '#c3dfe0', '#f6ffff'], dark: ['#435c65', '#2d424c', '#69878e', '#a8c7c7'], roughness: 0.48 },
+  // Neon: smoked glass. Near-black indigo in the dark so the tubes' light pools read; pale lilac glass in light mode.
+  neon: { light: ['#e9e6f1', '#d6d0e4', '#e1dcec', '#f8f6fc'], dark: ['#15122a', '#0c0a19', '#1c1836', '#2b2552'], roughness: 0.42 },
   icing: { light: ['#f9dde5', '#efc2cf', '#fbe9ee', '#fff7f9'], dark: ['#5a3f4b', '#47313b', '#6c4d5a', '#82606e'], roughness: 0.7 },
 };
 // Sprinkles on the icing; muted a little in the dark theme.
@@ -53,6 +55,11 @@ function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, i
       g.beginPath(); g.moveTo(0, y);
       g.bezierCurveTo(size * .25, y + a, size * .7, y - a, size, y + a * .4); g.stroke();
     }
+  } else if (id === 'neon') {
+    // A soft diagonal sheen across the glass, and nothing else: the light comes from the tubes.
+    const sheen = g.createLinearGradient(0, 0, size, size);
+    sheen.addColorStop(0, light); sheen.addColorStop(.5, base); sheen.addColorStop(1, shade);
+    g.globalAlpha = theme === 'dark' ? .55 : .5; g.fillStyle = sheen; g.fillRect(0, 0, size, size);
   } else if (id === 'icing') {
     // A soft swirl of lighter icing, then scattered rounded sprinkles.
     for (let i = 0; i < 60; i++) {
@@ -95,7 +102,9 @@ function faceTexture(N: number, theme: Theme, grid: boolean, material: MaterialI
   g.fillRect(0, 0, c.width, c.height);
   if (material !== 'paper') paintSurface(g, c.width, theme, material, N);
   if (!grid) return finish(c);
-  g.strokeStyle = material === 'paper' ? p.line : theme === 'light' ? 'rgba(35,40,31,.20)' : 'rgba(245,245,230,.22)';
+  const neon = material === 'neon';
+  g.strokeStyle = material === 'paper' ? p.line : neon ? (theme === 'light' ? 'rgba(90,70,150,.16)' : 'rgba(150,130,255,.16)')
+    : theme === 'light' ? 'rgba(35,40,31,.20)' : 'rgba(245,245,230,.22)';
   g.lineWidth = 2;
   for (let i = 1; i < N; i++) {
     g.beginPath();
@@ -105,7 +114,8 @@ function faceTexture(N: number, theme: Theme, grid: boolean, material: MaterialI
     g.lineTo(c.width - 4, i * cell);
     g.stroke();
   }
-  g.fillStyle = material === 'paper' ? p.dot : theme === 'light' ? 'rgba(35,40,31,.18)' : 'rgba(245,245,230,.25)';
+  g.fillStyle = material === 'paper' ? p.dot : neon ? (theme === 'light' ? 'rgba(90,70,150,.16)' : 'rgba(150,130,255,.2)')
+    : theme === 'light' ? 'rgba(35,40,31,.18)' : 'rgba(245,245,230,.25)';
   for (let i = 0; i < N; i++) {
     for (let j = 0; j < N; j++) {
       g.beginPath();

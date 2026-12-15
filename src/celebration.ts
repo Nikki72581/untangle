@@ -83,6 +83,8 @@ export const LOOKS: Record<MaterialId, Look> = {
   wood: { shapes: ['leaf'], light: ['#e2a33f', '#b4452e', '#d27a4a', '#c98a4b', '#8a5a3c'], dark: ['#d39a45', '#b0553c', '#c97a50', '#b8895a', '#8f6347'], ring: ['#c98a4b', '#c79a6a'], motion: LEAVES },
   // Slow snow.
   frost: { shapes: ['flake', 'mote'], light: ['#ffffff', '#a9cfe0', '#7fb0c9', '#cfe6f1'], dark: ['#f4fbff', '#cfe6f1', '#9fc3d4', '#e4f1f7'], ring: ['#8fb5c7', '#9fc3d4'], motion: { gravity: .38, out: .8, up: 1.35, flutter: .9, life: 3.4, size: .1 } },
+  // Neon: bright sparks in the tube colours, quick and light, like a sign flickering on.
+  neon: { shapes: ['mote'], light: [], dark: [], ring: ['#a855f7', '#ff5fc1'], motion: { gravity: .9, out: 1.45, up: 1.9, flutter: .35, life: 2.1, size: .045 } },
   // Zen: soft lights rising like lanterns over water.
   stone: { shapes: ['mote'], light: ['#b9a888', '#7eaea3', '#d2b77e', '#9cb8a6'], dark: ['#efe3c6', '#b5d6cc', '#f3dfa8', '#d4e3d8'], ring: ['#9a8a6a', '#b9a888'], motion: { gravity: -.18, out: .55, up: .55, flutter: .5, life: 3.4, size: .075 } },
 };

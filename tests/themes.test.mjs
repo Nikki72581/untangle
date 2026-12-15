@@ -9,7 +9,7 @@ test('every theme is complete and uses a real palette', () => {
     assert.ok(!ids.has(look.id), look.id);
     ids.add(look.id);
     assert.ok(look.name && look.description);
-    assert.ok(['classic', 'caterpillar', 'candy'].includes(look.pieces));
+    assert.ok(['classic', 'caterpillar', 'candy', 'neon'].includes(look.pieces));
     assert.ok(PALETTES.some(p => p.id === look.palette), look.palette);
     assert.equal(paletteById(look.palette).id, look.palette);
   }
@@ -20,6 +20,15 @@ test('caterpillars come with the garden hedge', () => {
   const garden = lookById('garden');
   assert.equal(garden.pieces, 'caterpillar');
   assert.equal(garden.surface, 'garden');
+});
+
+test('Neon pairs glowing tubes with the dark glass cube and its own palette', () => {
+  const neon = lookById('neon');
+  assert.equal(neon.name, 'Neon');
+  assert.equal(neon.pieces, 'neon');
+  assert.equal(neon.surface, 'neon');
+  assert.equal(neon.palette, 'neon');
+  assert.ok(paletteById('neon').colors.length >= 6);
 });
 
 test('unknown themes fall back to Classic', () => {

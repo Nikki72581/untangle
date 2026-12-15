@@ -14,7 +14,7 @@ test('celebration grows with perfect levels and streaks', () => {
 });
 
 test('every cube surface has its own look in light and dark', () => {
-  for (const id of ['paper', 'garden', 'wood', 'stone', 'frost', 'icing']) {
+  for (const id of ['paper', 'garden', 'wood', 'stone', 'frost', 'icing', 'neon']) {
     const look = LOOKS[id];
     assert.ok(look.shapes.length > 0);
     assert.equal(look.light.length, look.dark.length);

@@ -26,6 +26,7 @@ const AMBIENT_TINTS: Partial<Record<MaterialId, [string, string]>> = {
   icing: ['#e9a5b9', '#d99bb0'],
   wood: ['#c9a06a', '#c4a47a'],
   frost: ['#a9c6d6', '#dbe9f2'],
+  neon: ['#b9a6e6', '#9fe8ff'],
 };
 
 /** Fixed pools, no per-frame mesh allocation. Coordinates are in world units

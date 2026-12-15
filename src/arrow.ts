@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
-import { HEAD_PLACEMENT, CANDY_RADIUS, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, FACE_TARGETS, caterpillarHeadGeometry, CATERPILLAR_HEAD_SQUASH, hasFace, shadeSkin, skinTone } from './creatures';
+import { HEAD_PLACEMENT, CANDY_RADIUS, isRound, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, FACE_TARGETS, caterpillarHeadGeometry, CATERPILLAR_HEAD_SQUASH, hasFace, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, FaceActivity } from './creatures';
 import { PIECE_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
@@ -26,6 +26,45 @@ function arrowHead(depth: number, bevel: number, segments: number) {
   return g;
 }
 const headGeo = arrowHead(0.03, 0.012, 2);
+// A slightly thicker, rounder tip for the neon tubes.
+const neonHeadGeo = arrowHead(0.05, 0.02, 2);
+
+/**
+ * Neon glow: a soft ribbon of light lying on the cube under each tube. Its
+ * alpha falls off across the ribbon (u) and fades out at both rounded ends (v).
+ * One small shared texture; no post-processing, so it stays cheap on phones.
+ */
+const GLOW_HALF = 0.42; // half-width of the light pool, in cells
+const GLOW_CAP = 0.3; // how far the pool runs past the tail, in cells
+const NEON_BEND = 0.32; // radius of a neon tube's turns, in cells
+const NEON_BEND_STEPS = 8;
+let glowTexture: THREE.Texture | null = null;
+function glowMap() {
+  if (glowTexture) return glowTexture;
+  const W = 64, H = 64;
+  const data = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    const v = y / (H - 1);
+    // Ends: 0..0.25 and 0.75..1 ramp in and out; the middle is full.
+    const end = v < 0.25 ? v / 0.25 : v > 0.75 ? (1 - v) / 0.25 : 1;
+    for (let x = 0; x < W; x++) {
+      const u = Math.abs(x / (W - 1) * 2 - 1);
+      // Round the ends: distance from the centre line, stretched by the end ramp.
+      const d = Math.min(1, Math.hypot(u, 1 - end));
+      const a = Math.pow(Math.max(0, 1 - d), 1.8);
+      const i = (y * W + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = Math.round(a * 255);
+      data[i + 3] = 255;
+    }
+  }
+  glowTexture = new THREE.DataTexture(data, W, H);
+  glowTexture.magFilter = glowTexture.minFilter = THREE.LinearFilter;
+  glowTexture.needsUpdate = true;
+  return glowTexture;
+}
+const WHITE = new THREE.Color('#ffffff');
+const NEON_TMP = new THREE.Color();
+const GLOW_TAN = new THREE.Vector3();
 // A chunky, rounded arrow tip, like a pressed sweet. It shares the rope's
 // vertex-colour shading so it matches the body.
 const candyHeadGeo = (() => {
@@ -74,8 +113,8 @@ export function setEdgeShade(mat: THREE.MeshPhysicalMaterial, strength: number) 
 /** Surface finish per style. Classic stays matte; caterpillars get a soft velvet
  * sheen at their edges and candy a glossy sugar coat, so light shows their curvature. */
 function applyFinish(mat: THREE.MeshPhysicalMaterial, style: PieceStyle) {
-  setEdgeShade(mat, style === 'classic' ? 0 : style === 'candy' ? 0.22 : 0.3);
-  mat.roughness = style === 'candy' ? 0.35 : style === 'caterpillar' ? 0.62 : 0.6;
+  setEdgeShade(mat, style === 'classic' || style === 'neon' ? 0 : style === 'candy' ? 0.22 : 0.3);
+  mat.roughness = style === 'candy' ? 0.35 : style === 'caterpillar' ? 0.62 : style === 'neon' ? 0.3 : 0.6;
   mat.sheen = style === 'caterpillar' ? 0.7 : 0;
   mat.sheenRoughness = 0.45;
   mat.sheenColor.set('#fff4e0');
@@ -103,6 +142,13 @@ export class ArrowView {
   private bodyLen = 0;
   private edgeS = 0; // arc length at which the head leaves the cube
   private totalLen = 0;
+  /** The path with square corners, as built from the cells. Neon swaps in a
+   * copy with rounded corners; the glow keeps using this one. */
+  private sharp = { pts: [] as THREE.Vector3[], nrms: [] as THREE.Vector3[], cum: [] as number[], bodyLen: 0, edgeS: 0, totalLen: 0 };
+  /** For each vertex of the current path, its arc length along the sharp path. */
+  private sharpAt: number[] = [];
+  /** Rounded corners (by sharp vertex index): how far the glow's corner moves to sit on the curve. */
+  private glowShift = new Map<number, THREE.Vector3>();
 
   private offset = 0;
   private releasePending = false;
@@ -127,6 +173,11 @@ export class ArrowView {
   private rings = RING;
   private spacing = SPACING;
   private skinColorsReady = false;
+  /** Neon only: the pool of light under the tube. */
+  private halo: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
+  private dark = false;
+  private glowPhase = 0;
+  private hum = 0;
 
   constructor(readonly def: ArrowDef, N: number, color: string, style: PieceStyle = 'classic') {
     this.buildPath(N);
@@ -144,6 +195,7 @@ export class ArrowView {
     this.headRig.add(this.head);
     this.group.add(this.body, this.tail, this.headRig);
     this.faceClock = 0;
+    this.glowPhase = (def.id * 2.399) % (Math.PI * 2);
     if (style === 'classic') this.layout();
     else this.setStyle(style);
   }
@@ -182,6 +234,77 @@ export class ArrowView {
     this.edgeS = this.cum[this.cum.length - 1];
     push(edge.clone().addScaledVector(v3(dir), this.bodyLen + 4).addScaledVector(n, 0.6), n);
     this.totalLen = this.cum[this.cum.length - 1];
+    this.sharp = { pts: this.pts, nrms: this.nrms, cum: this.cum, bodyLen: this.bodyLen, edgeS: this.edgeS, totalLen: this.totalLen };
+    this.sharpAt = this.cum;
+  }
+
+  /**
+   * Neon tubes curve round their turns like bent glass instead of folding like a
+   * ribbon. Each turn within a face gets a circular-ish fillet; folds over a cube
+   * edge stay as they are, since rounding those would cut into the cube.
+   */
+  private usePath(rounded: boolean) {
+    const sh = this.sharp;
+    if (!rounded) {
+      this.pts = sh.pts; this.nrms = sh.nrms; this.cum = sh.cum; this.sharpAt = sh.cum;
+      this.bodyLen = sh.bodyLen; this.edgeS = sh.edgeS; this.totalLen = sh.totalLen;
+      this.glowShift.clear();
+      return;
+    }
+    const pts: THREE.Vector3[] = [], nrms: THREE.Vector3[] = [], at: number[] = [];
+    this.glowShift.clear();
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (let k = 0; k < sh.pts.length; k++) {
+      const V = sh.pts[k];
+      // A turn on a cell centre, with both sides lying (nearly) in that face.
+      const n = sh.nrms[k];
+      if (k > 0 && k < sh.pts.length - 1 && Math.abs(n.x) + Math.abs(n.y) + Math.abs(n.z) === 1) {
+        a.copy(V).sub(sh.pts[k - 1]);
+        b.copy(sh.pts[k + 1]).sub(V);
+        const la = a.length(), lb = b.length();
+        a.normalize(); b.normalize();
+        const turn = Math.acos(THREE.MathUtils.clamp(a.dot(b), -1, 1));
+        if (turn > 0.05 && Math.abs(a.dot(n)) < 0.3 && Math.abs(b.dot(n)) < 0.3) {
+          // Trim each side by t, keeping clear of the neighbouring corners.
+          const t = Math.min(NEON_BEND * Math.tan(turn / 2), la * 0.5, lb * 0.5);
+          const p0 = V.clone().addScaledVector(a, -t), p2 = V.clone().addScaledVector(b, t);
+          // The glow's corner moves in to the middle of the curve.
+          this.glowShift.set(k, b.clone().sub(a).multiplyScalar(0.25 * t));
+          for (let j = 0; j <= NEON_BEND_STEPS; j++) {
+            const u = j / NEON_BEND_STEPS;
+            // Quadratic Bézier with the corner as its control point: a smooth, near-circular arc.
+            pts.push(p0.clone().multiplyScalar((1 - u) * (1 - u)).addScaledVector(V, 2 * u * (1 - u)).addScaledVector(p2, u * u));
+            nrms.push(sh.nrms[k]);
+            at.push(sh.cum[k] - t + 2 * t * u);
+          }
+          continue;
+        }
+      }
+      pts.push(V); nrms.push(sh.nrms[k]); at.push(sh.cum[k]);
+    }
+    const cum = [0];
+    for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + pts[k - 1].distanceTo(pts[k]));
+    this.pts = pts; this.nrms = nrms; this.cum = cum; this.sharpAt = at;
+    const fromSharp = (d: number) => {
+      let k = 0;
+      while (k < at.length - 2 && at[k + 1] < d) k++;
+      const span = at[k + 1] - at[k];
+      return cum[k] + (span > 0 ? (d - at[k]) / span : 0) * (cum[k + 1] - cum[k]);
+    };
+    this.bodyLen = fromSharp(sh.bodyLen);
+    this.edgeS = fromSharp(sh.edgeS);
+    this.totalLen = cum[cum.length - 1];
+  }
+
+  /** Where an arc length on the current path falls on the sharp path. */
+  private toSharp(d: number) {
+    if (d <= 0) return d;
+    const { cum, sharpAt: at } = this;
+    if (d >= this.totalLen) return this.sharp.totalLen + d - this.totalLen;
+    let k = 0;
+    while (k < cum.length - 2 && cum[k + 1] < d) k++;
+    const span = cum[k + 1] - cum[k];
+    return at[k] + (span > 0 ? (d - cum[k]) / span : 0) * (at[k + 1] - at[k]);
   }
 
   /** Index buffer for a tube of `count` rings; positions are filled in by layout(). */
@@ -189,7 +312,7 @@ export class ArrowView {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
-    if (this.style !== 'classic') g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
+    if (isRound(this.style)) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
     const idx: number[] = [];
     for (let i = 0; i < this.count - 1; i++) {
       for (let j = 0; j < this.rings; j++) {
@@ -224,9 +347,10 @@ export class ArrowView {
     const right = new THREE.Vector3();
     const p = new THREE.Vector3();
     const nv = new THREE.Vector3();
-    // Caterpillars and candy are round, shaded bodies; classic arrows are flat.
-    const round = this.style !== 'classic';
-    const flat = round ? creatureThickness(this.style) : FLAT;
+    // Caterpillars and candy are round, shaded bodies; classic arrows are flat
+    // and neon tubes are slim, slightly rounded ribbons.
+    const round = isRound(this.style);
+    const flat = this.style === 'classic' ? FLAT : creatureThickness(this.style);
     const colors = this.skinColorsReady ? undefined : this.body.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
     // Candy stripes are cream whatever the piece's colour. Vertex colours
     // multiply the base colour, so a stripe uses cream / base per channel.
@@ -288,13 +412,95 @@ export class ArrowView {
     const hRight = new THREE.Vector3().crossVectors(hUp, h.tan);
     this.headRig.position.copy(h.pos);
     this.headRig.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hRight, hUp, h.tan));
+    if (this.halo) this.layoutGlow();
   }
+
+  /** Sideways direction of the light ribbon along path segment `k` (pts[k] → pts[k+1]). */
+  private segRight(k: number, out: THREE.Vector3): THREE.Vector3 {
+    k = THREE.MathUtils.clamp(k, 0, this.sharp.pts.length - 2);
+    const tan = GLOW_TAN.copy(this.sharp.pts[k + 1]).sub(this.sharp.pts[k]);
+    if (tan.lengthSq() < 1e-10) return k > 0 ? this.segRight(k - 1, out) : out.set(1, 0, 0);
+    return out.copy(this.sharp.nrms[k]).add(this.sharp.nrms[k + 1]).cross(tan).normalize();
+  }
+
+  /**
+   * Lay the neon light pool on the cube under the tube, from just behind the
+   * tail to just past the arrow tip. The ribbon only has rows at its ends and
+   * at the path's corners. Each corner gets a mitred row, so the light turns
+   * the bend cleanly: no overlapping, extra-bright wedge where it folds.
+   */
+  private layoutGlow() {
+    const halo = this.halo!;
+    const tail = this.toSharp(this.offset);
+    const head = this.toSharp(this.offset + this.bodyLen);
+    const L = head - tail;
+    const from = tail - GLOW_CAP;
+    const to = head + 0.44 * PIECE_SCALE + GLOW_CAP * 0.6;
+    // Texture rows: 0..0.25 over the tail cap, 0.25..0.75 along the body, 0.75..1 past the tip.
+    const vAt = (d: number) => d <= tail ? 0.25 * (d - from) / (tail - from)
+      : d <= head ? 0.25 + 0.5 * (d - tail) / Math.max(1e-6, L)
+      : 0.75 + 0.25 * (d - head) / (to - head);
+    const rows: { d: number; corner: number }[] = [];
+    const add = (d: number, corner = -1) => {
+      const near = rows.find(r => Math.abs(r.d - d) < 1e-4);
+      if (near) { if (corner >= 0) near.corner = corner; return; }
+      rows.push({ d, corner });
+    };
+    add(from); add(tail); add(head); add(to);
+    for (let k = 1; k < this.sharp.pts.length - 1; k++) if (this.sharp.cum[k] > from && this.sharp.cum[k] < to) add(this.sharp.cum[k], k);
+    rows.sort((a, b) => a.d - b.d);
+
+    const pos = halo.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const uv = halo.geometry.getAttribute('uv') as THREE.BufferAttribute;
+    const p = new THREE.Vector3(), n = new THREE.Vector3(), side = new THREE.Vector3(), other = new THREE.Vector3();
+    rows.forEach(({ d, corner }, i) => {
+      let half = GLOW_HALF;
+      if (d < 0) {
+        // Behind the path's start: carry on straight.
+        p.copy(this.sharp.pts[1]).sub(this.sharp.pts[0]).normalize().multiplyScalar(d).add(this.sharp.pts[0]);
+        n.copy(this.sharp.nrms[0]);
+        this.segRight(0, side);
+      } else if (corner >= 0) {
+        // Mitre: the bisector of the two sides, lengthened so the edges stay parallel.
+        p.copy(this.sharp.pts[corner]);
+        const shift = this.glowShift.get(corner);
+        if (shift) p.add(shift);
+        n.copy(this.sharp.nrms[corner]);
+        this.segRight(corner - 1, side);
+        this.segRight(corner, other);
+        const dot = side.dot(other);
+        side.add(other);
+        if (side.lengthSq() < 1e-6) this.segRight(corner, side);
+        else { side.normalize(); half = GLOW_HALF / Math.max(0.5, Math.sqrt((1 + dot) / 2)); }
+      } else {
+        let k = 0;
+        while (k < this.sharp.cum.length - 2 && this.sharp.cum[k + 1] < d) k++;
+        const seg = this.sharp.cum[k + 1] - this.sharp.cum[k];
+        const t = seg > 0 ? THREE.MathUtils.clamp((d - this.sharp.cum[k]) / seg, 0, 1) : 0;
+        p.copy(this.sharp.pts[k]).lerp(this.sharp.pts[k + 1], t);
+        n.copy(this.sharp.nrms[k]).lerp(this.sharp.nrms[k + 1], t).normalize();
+        this.segRight(k, side);
+      }
+      // Rest the light on the cube face, just above it.
+      p.addScaledVector(n, 0.012 - LIFT);
+      pos.setXYZ(i * 2, p.x - side.x * half, p.y - side.y * half, p.z - side.z * half);
+      pos.setXYZ(i * 2 + 1, p.x + side.x * half, p.y + side.y * half, p.z + side.z * half);
+      const v = vAt(d);
+      uv.setXY(i * 2, 0, v);
+      uv.setXY(i * 2 + 1, 1, v);
+    });
+    halo.geometry.setDrawRange(0, (rows.length - 1) * 6);
+    pos.needsUpdate = uv.needsUpdate = true;
+    halo.geometry.computeBoundingSphere();
+  }
+
 
   /** Change only the render skin; keep the exact path, offset, state and progress. */
   setStyle(style: PieceStyle) {
     if (style === this.style) return;
     this.style = style;
-    const round = style !== 'classic';
+    this.usePath(style === 'neon');
+    const round = isRound(style);
     // More samples only for the round bodies (finer still for candy stripes); Classic remains unchanged.
     this.rings = style === 'candy' ? 20 : round ? 16 : RING;
     this.spacing = style === 'candy' ? 0.03 : round ? 0.055 : SPACING;
@@ -305,8 +511,10 @@ export class ArrowView {
     this.mat.vertexColors = round;
     this.mat.needsUpdate = true;
     applyFinish(this.mat, style);
+    this.setHalo(style === 'neon');
+    this.paint();
     if (!hasFace(style)) {
-      this.head.geometry = style === 'candy' ? candyHeadGeo : headGeo;
+      this.head.geometry = style === 'candy' ? candyHeadGeo : style === 'neon' ? neonHeadGeo : headGeo;
       this.head.position.set(0, 0, 0);
       this.head.scale.setScalar(1);
       this.headRig.scale.setScalar(PIECE_SCALE);
@@ -360,6 +568,8 @@ export class ArrowView {
   dispose() {
     this.body.geometry.dispose();
     this.face?.material.dispose();
+    this.halo?.geometry.dispose();
+    this.halo?.material.dispose();
     this.mat.dispose();
   }
 
@@ -386,7 +596,53 @@ export class ArrowView {
 
   private paint() {
     this.mat.color.copy(this.base);
+    if (this.style === 'neon') {
+      // A hot, pale core in the dark; in light mode the tube keeps its full colour so it reads on the pale cube.
+      if (this.dark) this.mat.color.lerp(WHITE, 0.35);
+      else this.mat.color.multiplyScalar(0.86);
+    }
     if (this.marked) this.mat.color.lerp(MARK_GREY.setScalar(this.base.r * .3 + this.base.g * .59 + this.base.b * .11), MARK_FADE);
+    if (this.halo) this.halo.material.color.copy(this.base);
+  }
+
+  /** How strongly a neon tube is lit when nothing is happening to it. A marked
+   * (known-blocked) tube is switched almost off: dim core, faint glow. */
+  private neonRest() {
+    const lit = this.marked ? 0.12 : 1;
+    return { core: (this.dark ? 0.85 : 0.32) * lit, glow: (this.dark ? 0.9 : 0.42) * lit };
+  }
+
+  private setHalo(on: boolean) {
+    if (on && !this.halo) {
+      const material = new THREE.MeshBasicMaterial({
+        color: this.base, alphaMap: glowMap(), transparent: true, depthWrite: false,
+        blending: this.dark ? THREE.AdditiveBlending : THREE.NormalBlending,
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      });
+      this.halo = new THREE.Mesh(glowGeometry(this.sharp.pts.length + 4), material);
+      this.halo.raycast = () => {};
+      this.halo.renderOrder = -1;
+      this.halo.frustumCulled = false;
+      this.group.add(this.halo);
+    } else if (!on && this.halo) {
+      this.group.remove(this.halo);
+      this.halo.geometry.dispose();
+      this.halo.material.dispose();
+      this.halo = null;
+      this.mat.emissive.setRGB(0, 0, 0);
+    }
+  }
+
+  /** Light or dark appearance. Neon glows additively in the dark and as a soft
+   * coloured wash in light mode, where adding light would vanish into the pale cube. */
+  setAppearance(dark: boolean) {
+    if (this.dark === dark) return;
+    this.dark = dark;
+    if (this.halo) {
+      this.halo.material.blending = dark ? THREE.AdditiveBlending : THREE.NormalBlending;
+      this.halo.material.needsUpdate = true;
+    }
+    this.paint();
   }
 
   flash() {
@@ -424,7 +680,8 @@ export class ArrowView {
     this.layout();
   }
 
-  update(dt: number, animateFaces = true) {
+  /** `ambient` allows the gentle idle hum of neon tubes (Ambient effects on, no Reduce Motion). */
+  update(dt: number, animateFaces = true, ambient = animateFaces) {
     if (this.state === 'gone') return;
     let moved = false;
     if (this.state === 'exiting') {
@@ -459,12 +716,22 @@ export class ArrowView {
 
     // Feedback: a terracotta pulse when blocking, a soft colour pulse for hints.
     const e = this.mat.emissive.setRGB(0, 0, 0);
+    let boost = 0;
     if (this.flashT > 0) {
       this.flashT -= dt;
       e.copy(FLASH).multiplyScalar(0.7 * Math.max(0, this.flashT / 0.8) * (0.6 + 0.4 * Math.sin(this.flashT * 30)));
     } else if (this.glowT > 0) {
       this.glowT -= dt;
-      e.copy(this.base).multiplyScalar(0.5 * (0.5 + 0.5 * Math.sin(this.glowT * 9)) * Math.min(1, this.glowT));
+      boost = (0.5 + 0.5 * Math.sin(this.glowT * 9)) * Math.min(1, this.glowT);
+      e.copy(this.base).multiplyScalar(0.5 * boost);
+    }
+    if (this.halo) {
+      // Neon: the tube lights itself, with a slow, barely-there hum when ambient effects are on.
+      if (ambient) this.hum += dt; else this.hum = 0;
+      const hum = ambient ? 1 + 0.07 * Math.sin(this.hum * 2.1 + this.glowPhase) : 1;
+      const rest = this.neonRest();
+      e.add(NEON_TMP.copy(this.mat.color).multiplyScalar(rest.core * hum));
+      this.halo.material.opacity = Math.min(1, (rest.glow * hum + boost * 0.5)) * this.mat.opacity;
     }
   }
 
@@ -497,4 +764,18 @@ function caterpillarDetail(s: number, cy: number) {
   const fold = 0.5 - 0.5 * Math.cos(s * Math.PI * 2 / 0.42); // 0 on a lobe, 1 in a crease
   const crest = (1 - fold) * Math.pow(Math.max(0, cy), 2);
   return -0.105 * Math.pow(fold, 1.6) + 0.085 * crest;
+}
+
+/** A two-vertex-wide ribbon with `stations` rows; positions and UVs are set by layoutGlow(). */
+function glowGeometry(stations: number) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(stations * 6), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(stations * 4), 2));
+  const idx: number[] = [];
+  for (let i = 0; i < stations - 1; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    idx.push(a, c, b, b, c, d);
+  }
+  g.setIndex(idx);
+  return g;
 }
