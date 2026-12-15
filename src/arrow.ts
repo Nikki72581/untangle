@@ -38,6 +38,9 @@ const candyHeadGeo = (() => {
 const v3 = (a: V3) => new THREE.Vector3(a[0], a[1], a[2]);
 const UP = new THREE.Vector3(0, 1, 0);
 const FLASH = new THREE.Color('#c0674f');
+/** Marked (known-blocked) pieces lose most of their colour. */
+const MARK_GREY = new THREE.Color();
+const MARK_FADE = 0.7;
 
 /**
  * Darken a surface where it turns away from the camera, like a soft drawn edge.
@@ -109,6 +112,7 @@ export class ArrowView {
   private bumpT = 0;
   private flashT = 0;
   private glowT = 0;
+  private marked = false;
 
   private body: THREE.Mesh;
   private tail: THREE.Mesh;
@@ -373,6 +377,18 @@ export class ArrowView {
     this.bumpT = 0;
   }
 
+  /** Fade a piece that is known to be blocked, so a second tap reads as already counted. */
+  setMarked(on: boolean) {
+    if (this.marked === on) return;
+    this.marked = on;
+    this.paint();
+  }
+
+  private paint() {
+    this.mat.color.copy(this.base);
+    if (this.marked) this.mat.color.lerp(MARK_GREY.setScalar(this.base.r * .3 + this.base.g * .59 + this.base.b * .11), MARK_FADE);
+  }
+
   flash() {
     this.flashT = 0.8;
   }
@@ -384,7 +400,7 @@ export class ArrowView {
   /** Repaint (when the player picks another colour theme). */
   setColor(color: string) {
     this.base.set(color);
-    this.mat.color.copy(this.base);
+    this.paint();
     // Candy stripes depend on the base colour, so recolour them.
     if (this.style === 'candy') { this.skinColorsReady = false; this.layout(); }
   }

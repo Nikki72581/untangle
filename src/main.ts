@@ -12,6 +12,7 @@ import type { Difficulty } from './level';
 import { Feedback } from './feedback';
 import { Effects } from './effects';
 import { Celebration, Tier, celebrationTier } from './celebration';
+import { Marks, isRepeat, markShows, parseMarks } from './marks';
 import { BASE_HEARTS, BASE_UNDOS, MAX_BONUS_HEARTS, MAX_BONUS_UNDOS, LevelResult, RunRewards, STREAK_FOR_UNDO, failLevel, finishLevel, parseRewards, rewardMessage } from './rewards';
 
 const MAX_HEARTS = BASE_HEARTS;
@@ -46,7 +47,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const HEART_SVG =
   '<svg class="heart" viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.8 8.2 3 4.5 6.6 4.5c2.2 0 3.7 1.3 5.4 3.2 1.7-1.9 3.2-3.2 5.4-3.2 3.6 0 5.8 3.7 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg>';
 
-type Move = { kind: 'exit'; id: number; hearts: number } | { kind: 'hit'; hearts: number };
+/** A hit may carry the piece it marked and that piece's earlier mark, so undo can put the mark back. Older saves lack both. */
+type Move = { kind: 'exit'; id: number; hearts: number } | { kind: 'hit'; hearts: number; id?: number; prev?: number };
 type ThemePref = 'auto' | 'light' | 'dark';
 type PlayMode = 'challenge' | 'zen' | 'daily' | 'practice';
 
@@ -63,6 +65,8 @@ interface Save {
   maxUndos?: number;
   /** No blocked tap yet this level. Missing in older saves. */
   clean?: boolean;
+  /** Blocked pieces as [piece, blocker] pairs. Missing in older saves. */
+  marks?: [number, number][];
   history: Move[];
   cam: [number, number, number];
   at: number;
@@ -113,6 +117,8 @@ class Game {
   private maxUndos = MAX_UNDOS;
   /** True until the player makes a blocked tap this level (undo does not wash it out). */
   private clean = true;
+  /** Piece id → the piece that blocked it. A repeat tap against the same blocker costs nothing. */
+  private marks: Marks = new Map();
   private history: Move[] = [];
   private over = false;
   private mode: PlayMode = (() => {
@@ -310,6 +316,7 @@ class Game {
     this.views = [];
     this.removed.clear();
     this.history = [];
+    this.marks.clear();
     const bank = this.rewards();
     this.maxHearts = MAX_HEARTS + bank.bonusHearts;
     this.maxUndos = MAX_UNDOS + bank.bonusUndos;
@@ -358,7 +365,7 @@ class Game {
       v: SAVE_VERSION, level: this.level.number, count: this.level.arrows.length,
       removed: [...this.removed], hearts: this.hearts, undosLeft: this.undosLeft,
       maxHearts: this.maxHearts, maxUndos: this.maxUndos, clean: this.clean,
-      history: this.history, cam: [c.x, c.y, c.z], at: Date.now(),
+      marks: [...this.marks], history: this.history, cam: [c.x, c.y, c.z], at: Date.now(),
     } satisfies Save);
   }
 
@@ -370,12 +377,13 @@ class Game {
     const maxUndos = s.maxUndos ?? MAX_UNDOS;
     if (!Number.isInteger(maxHearts) || maxHearts < MAX_HEARTS || maxHearts > MAX_HEARTS + MAX_BONUS_HEARTS ||
         !Number.isInteger(maxUndos) || maxUndos < MAX_UNDOS || maxUndos > MAX_UNDOS + MAX_BONUS_UNDOS ||
-        (s.clean !== undefined && typeof s.clean !== 'boolean')) return null;
+        (s.clean !== undefined && typeof s.clean !== 'boolean') || !parseMarks(s.marks, s.count)) return null;
     const validHearts = (h: number) => Number.isInteger(h) && h > 0 && h <= maxHearts;
     if (!Array.isArray(s.removed) || !s.removed.every(validId) || new Set(s.removed).size !== s.removed.length || s.removed.length >= s.count ||
         !validHearts(s.hearts) || !Number.isInteger(s.undosLeft) || s.undosLeft < 0 || s.undosLeft > maxUndos ||
         !Array.isArray(s.history) || !s.history.every((move) => move && validHearts(move.hearts) &&
-          (move.kind === 'hit' || (move.kind === 'exit' && validId(move.id)))) ||
+          ((move.kind === 'hit' && (move.id === undefined || validId(move.id)) && (move.prev === undefined || validId(move.prev))) ||
+            (move.kind === 'exit' && validId(move.id)))) ||
         !Array.isArray(s.cam) || s.cam.length !== 3 || !s.cam.every(Number.isFinite)) return null;
     return s;
   }
@@ -395,6 +403,8 @@ class Game {
     this.undosLeft = s.undosLeft;
     this.history = s.history;
     this.clean = s.clean ?? !s.history.some((move) => move.kind === 'hit');
+    this.marks = parseMarks(s.marks, s.count) ?? new Map();
+    this.showMarks();
     const cam = new THREE.Vector3(...s.cam);
     if (cam.lengthSq() > 0) this.camera.position.copy(cam);
   }
@@ -448,6 +458,7 @@ class Game {
       this.history.push({ kind: 'exit', id, hearts: this.hearts });
       this.removed.add(id);
       view.exit();
+      this.showMarks();
       const finished = this.removed.size === this.level.arrows.length;
       // Rewards are settled now so the final tap's sound and buzz can match the celebration.
       const result = finished && this.mode !== 'daily' && this.rewardsKey() ? finishLevel(this.rewards(), this.hearts, this.clean) : null;
@@ -487,11 +498,21 @@ class Game {
       this.feedback.play('blocked', this.reducedMotion.matches);
       view.bump(blocker.index + 0.3);
       this.views[blocker.id].flash();
+      const repeat = isRepeat(this.marks, id, blocker.id);
+      const prev = this.marks.get(id);
+      this.marks.set(id, blocker.id);
+      view.setMarked(true);
       if (this.mode === 'zen') {
         this.setHint('BLOCKED · TAKE YOUR TIME AND TRY ANOTHER', true);
+        this.save();
         return;
       }
-      this.history.push({ kind: 'hit', hearts: this.hearts });
+      if (repeat) {
+        // Same piece, same blocker: the player already paid for this one.
+        this.setHint('ALREADY MARKED · NO HEART LOST', true);
+        return;
+      }
+      this.history.push({ kind: 'hit', hearts: this.hearts, id, prev });
       this.hearts--;
       this.clean = false;
       this.updateHUD();
@@ -511,6 +532,11 @@ class Game {
     this.updateHUD();
   }
 
+  /** Fade the pieces whose mark still applies; clear the rest. */
+  private showMarks() {
+    for (const view of this.views) view.setMarked(markShows(this.marks, view.def.id, this.removed));
+  }
+
   private undo() {
     if (!this.canPlay() || (this.mode !== 'zen' && this.undosLeft <= 0)) return;
     const move = this.history.pop();
@@ -519,7 +545,11 @@ class Game {
     if (move.kind === 'exit') {
       this.removed.delete(move.id);
       this.views[move.id].reset();
+    } else if (move.id !== undefined) {
+      if (move.prev === undefined) this.marks.delete(move.id);
+      else this.marks.set(move.id, move.prev);
     }
+    this.showMarks();
     this.hearts = move.hearts;
     if (this.mode !== 'zen') this.undosLeft--;
     this.setHint(HINT_TEXT);
@@ -574,7 +604,7 @@ class Game {
       $('guideTitle').textContent = '2 · Make room';
       $('guideText').textContent = this.mode === 'zen'
         ? 'Find another piece with a clear path. Blocked pieces stay put without a penalty. Use the light bulb for help.'
-        : 'Find another piece with a clear path. A blocked piece costs a heart. Use the light bulb for help, or undo a move.';
+        : 'Find another piece with a clear path. A blocked piece costs a heart once, then fades so you know. Use the light bulb for help, or undo a move.';
     } else if (this.guideStep === 2) this.finishGuide();
   }
 
