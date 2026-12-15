@@ -427,6 +427,117 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 }
 
 
+/* ---------- Readability pass: light + dark, small + large screens ----------
+   Muted text is 5:1+ on every theme's scenery, control outlines reach 3:1,
+   the smallest caps labels are 12px+, and tap targets are 40-44px. */
+:root {
+  --muted: #5a544b;      /* 5.4:1 on the lightest/darkest theme backgrounds */
+  --btn-line: #8f8170;   /* 3:1 control outlines */
+  --bar: #d9cdbb;
+  --accent-text: #9a4a35;
+}
+:root[data-theme='dark'] {
+  --muted: #b9b0a2;      /* 7:1+ on every dark scenery */
+  --btn-line: #7a6e60;
+  --bar: #4d453d;
+  --accent-text: var(--accent);
+}
+
+/* Header: the title shrinks with the screen so the side buttons never get pushed off
+   (it overflowed on 390-430px phones like the iPhone 15/16). */
+.top { grid-template-columns: 84px minmax(0, 1fr) 84px; }
+.titles { min-width: 0; }
+h1 { font-size: clamp(21px, 7vw, 32px); letter-spacing: 0.26em; margin-right: -0.26em; white-space: nowrap; }
+.sub { font-size: 12px; letter-spacing: 0.1em; white-space: nowrap; }
+#pct { font-size: 14px; }
+.count { font-size: 11px; min-width: 16px; height: 16px; }
+.heart.lost path { fill: transparent; stroke: var(--muted); stroke-width: 1.8; }
+.hint { font-size: 13px; letter-spacing: 0.08em; line-height: 1.3; color: var(--muted); }
+.hint.flash { color: var(--accent-text); }
+
+/* Menus and settings */
+.menu-tag, .eyebrow { font-size: 12px; }
+.menu-eyebrow, .setting-group { font-size: 13px; }
+.menu-btn { font-size: 14px; min-height: 48px; justify-content: center; }
+.menu-btn small { font-size: 12px; }
+.menu-btn.small { font-size: 13px; min-height: 44px; }
+.menu-btn.quiet { font-size: 13px; min-height: 44px; padding: 10px; }
+.seg button { font-size: 12px; letter-spacing: 0.08em; min-height: 40px; padding: 6px 12px; }
+.settings-pane .seg button { min-height: 40px; }
+.mode-picker button { min-height: 40px; }
+.mode-description { font-size: 15px; }
+.setting-note, .settings-pane .setting-note { font-size: 15px; line-height: 1.35; }
+.look-label strong { font-size: 16px; }
+.look-label small { font-size: 13px; }
+.palette { min-height: 44px; }
+.palette-name { font-size: 14px; }
+.stat-grid span { font-size: 12px; letter-spacing: 0.04em; }
+.guide p { font-size: 16px; line-height: 1.3; }
+.guide-skip { font-size: 12px; min-height: 40px; padding: 8px 14px; }
+.done-card button { font-size: 14px; min-height: 48px; }
+.game-link small { font-size: 15px; }
+
+/* Mode picker: four equal-height pills that stay on one row down to 320px wide. */
+.mode-picker { display: inline-grid; grid-template-columns: repeat(4, auto); flex-wrap: nowrap; }
+.mode-picker button { padding-inline: 10px; letter-spacing: 0.04em; white-space: nowrap; }
+@media (max-width: 360px) { .mode-picker button { padding-inline: 6px; letter-spacing: 0.02em; } }
+:root[data-text='large'] .mode-picker { grid-template-columns: repeat(2, 1fr); width: 100%; border-radius: 22px; }
+/* Short phones (iPhone SE): keep the main menu on one screen. */
+@media (max-height: 700px) {
+  .menu-btn { min-height: 44px; padding-block: 9px; }
+  .menu-buttons { gap: 8px; }
+}
+
+/* Dark mode: the selected-theme check stayed dark-on-dark; draw it in paper ink instead. */
+:root[data-theme='dark'] .look-choice.on .look-preview::after {
+  filter: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2323201c' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E");
+}
+
+/* Every control shows a clear keyboard focus ring, including the difficulty picker. */
+select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.practice-picker select { min-height: 44px; font-size: 16px; }
+
+/* Large text (Settings > Display > Text size). */
+:root[data-text='large'] .sub { font-size: 13px; }
+:root[data-text='large'] .hint { font-size: 15px; letter-spacing: 0.05em; }
+:root[data-text='large'] #pct { font-size: 16px; }
+:root[data-text='large'] .heart { width: 17px; height: 17px; }
+:root[data-text='large'] .menu-tag,
+:root[data-text='large'] .eyebrow,
+:root[data-text='large'] .menu-eyebrow,
+:root[data-text='large'] .setting-group { font-size: 14px; }
+:root[data-text='large'] .menu-btn { font-size: 16px; }
+:root[data-text='large'] .menu-btn small { font-size: 14px; }
+:root[data-text='large'] .menu-btn.small,
+:root[data-text='large'] .menu-btn.quiet { font-size: 15px; }
+:root[data-text='large'] .seg button { font-size: 14px; letter-spacing: 0.05em; padding-inline: 10px; }
+:root[data-text='large'] .mode-description { font-size: 17px; }
+:root[data-text='large'] .setting-label { font-size: 19px; }
+:root[data-text='large'] .setting-note,
+:root[data-text='large'] .settings-pane .setting-note { font-size: 17px; }
+:root[data-text='large'] .look-label strong { font-size: 17px; }
+:root[data-text='large'] .look-label small { font-size: 15px; }
+:root[data-text='large'] .palette-name { font-size: 16px; }
+:root[data-text='large'] .stat-grid span { font-size: 13px; }
+:root[data-text='large'] .guide h2 { font-size: 19px; }
+:root[data-text='large'] .guide p { font-size: 18px; }
+:root[data-text='large'] .guide-skip { font-size: 14px; }
+:root[data-text='large'] .steps { font-size: 19px; }
+:root[data-text='large'] .done-text,
+:root[data-text='large'] .confirm-text { font-size: 19px; }
+:root[data-text='large'] .done-card button { font-size: 16px; }
+:root[data-text='large'] .game-link small { font-size: 17px; }
+:root[data-text='large'] .practice-picker { font-size: 18px; }
+:root[data-text='large'] .setting { flex-wrap: wrap; }
+
+/* Players who ask their device for more contrast get solid ink outlines and darker notes. */
+@media (prefers-contrast: more) {
+  :root { --muted: #3c3a36; --btn-line: #3c3a36; --line: #8f8170; }
+  :root[data-theme='dark'] { --muted: #ece3d6; --btn-line: #ece3d6; --line: #7a6e60; }
+  .menu { background: var(--paper); }
+}
+
 /* ---------- Themes: scenery behind the cube (set by data-look on <html>) ---------- */
 :root[data-look='garden'] {
   --scene-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cdefs%3E%3Cg id='l'%3E%3Cpath d='M0 0C10-13 30-13 40 0C30 13 10 13 0 0Z'/%3E%3Cpath d='M3 0H36M14 0l6-5M14 0l6 5M24 0l5-4M24 0l5 4' fill='none' stroke='%23f4f8e8' stroke-opacity='.45' stroke-width='1.3' stroke-linecap='round'/%3E%3C/g%3E%3C/defs%3E%3Cg fill-opacity='0.55'%3E%3Cuse href='%23l' fill='%238fb26a' transform='translate(22 36) rotate(-28) scale(1.1)'/%3E%3Cuse href='%23l' fill='%236f9a52' transform='translate(120 22) rotate(18) scale(0.9)'/%3E%3Cuse href='%23l' fill='%23a9c787' transform='translate(176 70) rotate(-62) scale(1.2)'/%3E%3Cuse href='%23l' fill='%237ea85d' transform='translate(70 92) rotate(40) scale(1.0)'/%3E%3Cuse href='%23l' fill='%238fb26a' transform='translate(150 140) rotate(-12) scale(1.15)'/%3E%3Cuse href='%23l' fill='%236f9a52' transform='translate(24 150) rotate(64) scale(0.95)'/%3E%3Cuse href='%23l' fill='%23a9c787' transform='translate(96 176) rotate(-40) scale(1.05)'/%3E%3Cuse href='%23l' fill='%237ea85d' transform='translate(186 196) rotate(24) scale(0.8)'/%3E%3Cuse href='%23l' fill='%238fb26a' transform='translate(60 30) rotate(82) scale(0.7)'/%3E%3Cuse href='%23l' fill='%236f9a52' transform='translate(124 96) rotate(-80) scale(0.75)'/%3E%3Cuse href='%23l' fill='%23a9c787' transform='translate(8 208) rotate(-8) scale(0.8)'/%3E%3C/g%3E%3C/svg%3E");
