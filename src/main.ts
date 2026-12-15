@@ -1,3 +1,4 @@
+import { cozyGate, cozyLevelDone } from './cozy';
 import * as THREE from 'three';
 import { CubeControls } from './cube-controls';
 import { ArrowView } from './arrow';
@@ -256,6 +257,8 @@ class Game {
     for (const date of completedDates(store.get<unknown>(DAILY_COMPLETED_KEY))) this.completed.add(date);
   }
 
+  /** Inside the Cozy Hill app, a level past the free ones opens the app's paywall as play is about to start. */
+  private cozyGate() { return cozyGate(this.level.number, this.mode, this.practiceTier); }
   private dailyComplete() { return this.mode === 'daily' && this.completed.has(this.dailyDay); }
 
   private recordDailyCompletion() {
@@ -513,6 +516,7 @@ class Game {
             () => { this.loadModeProgress(); this.openMenu(); }, { tier }), cardDelay);
         } else {
           store.write(this.levelKey(), String(this.level.number + 1));
+          cozyLevelDone(this.level.number, this.mode);
           let text = `All ${this.level.arrows.length} pieces found their way out.`;
           let eyebrow = this.mode === 'zen' ? 'ZEN · COMPLETE' : `${this.level.difficulty.toUpperCase()} · COMPLETE`;
           if (result) {
@@ -522,7 +526,7 @@ class Game {
           }
           this.doneTimer = window.setTimeout(() => this.showDone(eyebrow, `Level ${this.level.number}`,
             text, 'NEXT LEVEL',
-            () => this.loadLevel(this.level.number + 1), { tier, result }), cardDelay);
+            () => { this.loadLevel(this.level.number + 1); if ($('menu').hidden) this.cozyGate(); }, { tier, result }), cardDelay);
         }
       }
     } else {
@@ -911,6 +915,7 @@ class Game {
   private setupUI() {
     const close = () => {
       if (this.dailyComplete()) { this.showPane('menuMain'); return; }
+      if (!this.cozyGate()) return;
       const hadFocus = $('menu').contains(document.activeElement);
       $('menu').hidden = true;
       if (hadFocus) this.canvas.focus({ preventScroll: true });
