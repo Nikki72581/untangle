@@ -66,6 +66,12 @@ How it works:
 - `vercel.json` makes browsers always check for a new `sw.js` and manifest.
 - Icons are in `public/icons/` (`icon.svg` is the source; the PNGs are rendered from it).
 
+## The move to untangle.cozyhillgames.com
+
+Players on the old address (untangle-gules-three.vercel.app) are taken to the new one with their progress. `public/move-home.js` does this before the game starts: the old address packs the saves into the part of the link after `#` (never sent to a server), and the new address merges them in, keeping whichever progress is further. Old saves stay where they are as a backup, and copies installed on a home screen from the old address keep working there. Keep the old address active so late returners still get their progress.
+
+`src/analytics.ts` counts visits with Vercel Web Analytics on the web only, never in the Cozy Hill app.
+
 ## Deploy to Vercel
 
 Import the GitHub repo at vercel.com/new; it detects Vite (build `npm run build`, output `dist`). Or run `npx vercel --prod` from this folder.

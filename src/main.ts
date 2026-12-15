@@ -6,6 +6,7 @@ import { Theme, buildCube } from './board';
 import { LOOKS, Look, lookById, lookFromLegacy } from './themes';
 import { cellKey } from './cube';
 import { setupPwa } from './pwa';
+import { setupAnalytics } from './analytics';
 import { MATCH_THEME, PALETTES, arrowColor, paletteById } from './palettes';
 import { ArrowDef, Level, findBlocker, generateLevel, generateDailyLevel, generatePracticeLevel, occupancy } from './level';
 import { completedDates, dailyDate, dailyStats, dailyToOpen } from './daily';
@@ -1262,5 +1263,6 @@ class Game {
 
 const game = new Game();
 setupPwa();
+setupAnalytics();
 // Handy for poking at the game from the browser console during development.
 if (import.meta.env.DEV) Object.assign(window, { game });
