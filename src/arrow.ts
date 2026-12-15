@@ -3,13 +3,13 @@ import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
 import { HEAD_PLACEMENT, CANDY_RADIUS, isRound, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, FACE_TARGETS, caterpillarHeadGeometry, CATERPILLAR_HEAD_SQUASH, hasFace, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, FaceActivity } from './creatures';
-import { PIECE_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
+import { PIECE_SCALE, ARROW_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
 const LIFT = 0.07; // how far the arrow's centre line sits above the cube face
 const SPACING = 0.08; // arc-length distance between shaft cross-sections
 const RING = 8; // vertices around each shaft cross-section
-const BODY_R = 0.16 * PIECE_SCALE; // half-width of the arrow's shaft
-const FLAT = 0.2; // shaft thickness relative to its width (lower = flatter)
+const BODY_R = 0.16 * ARROW_SCALE; // half-width of the arrow's shaft
+const FLAT = 0.3; // shaft thickness relative to its width (lower = flatter)
 
 const sphereGeo = shadeSkin(new THREE.SphereGeometry(1, 16, 10));
 function arrowHead(depth: number, bevel: number, segments: number) {
@@ -25,7 +25,7 @@ function arrowHead(depth: number, bevel: number, segments: number) {
   g.translate(0, depth / 2, 0);
   return g;
 }
-const headGeo = arrowHead(0.03, 0.012, 2);
+const headGeo = arrowHead(0.05, 0.016, 2);
 // A slightly thicker, rounder tip for the neon tubes.
 const neonHeadGeo = arrowHead(0.05, 0.02, 2);
 
@@ -191,7 +191,7 @@ export class ArrowView {
     this.head = new THREE.Mesh(headGeo, this.mat);
     for (const m of [this.body, this.tail, this.head]) m.userData.arrowId = def.id;
     // Scale the complete head assembly, including faces, feelers and offsets.
-    this.headRig.scale.setScalar(PIECE_SCALE);
+    this.headRig.scale.setScalar(this.pieceScale());
     this.headRig.add(this.head);
     this.group.add(this.body, this.tail, this.headRig);
     this.faceClock = 0;
@@ -199,6 +199,8 @@ export class ArrowView {
     if (style === 'classic') this.layout();
     else this.setStyle(style);
   }
+
+  private pieceScale() { return this.style === 'classic' ? ARROW_SCALE : PIECE_SCALE; }
 
   private buildPath(N: number) {
     const { cells, dir } = this.def;
@@ -360,7 +362,7 @@ export class ArrowView {
       const s = round ? this.bodyLen * i / (this.count - 1) : Math.min(i * this.spacing, this.bodyLen);
       const distance = this.offset + s;
       const smp = this.sample(distance);
-      const radius = creatureRadius(this.style, s) * PIECE_SCALE;
+      const radius = creatureRadius(this.style, s) * this.pieceScale();
       if (round) {
         // Smooth the frame through right-angle bends without moving the path.
         const tangent = this.sample(distance + 0.12).pos.sub(this.sample(distance - 0.12).pos);
@@ -517,7 +519,7 @@ export class ArrowView {
       this.head.geometry = style === 'candy' ? candyHeadGeo : style === 'neon' ? neonHeadGeo : headGeo;
       this.head.position.set(0, 0, 0);
       this.head.scale.setScalar(1);
-      this.headRig.scale.setScalar(PIECE_SCALE);
+      this.headRig.scale.setScalar(this.pieceScale());
       if (this.face) {
         this.headRig.remove(this.face);
         this.face.material.dispose();

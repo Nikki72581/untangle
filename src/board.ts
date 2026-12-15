@@ -8,8 +8,8 @@ export type MaterialId = 'paper' | 'garden' | 'wood' | 'stone' | 'frost' | 'icin
 
 // Matches Sandfall's paper tones (frame / line / yard dot) in each theme.
 const PALETTE = {
-  light: { face: '#fffaf3', line: '#e4dacb', dot: '#e3d8c8', shadow: 'rgba(70,45,20,0.28)' },
-  dark: { face: '#5e564c', line: '#72695e', dot: '#81776b', shadow: 'rgba(0,0,0,0.6)' },
+  light: { face: '#fffdf9', line: '#dccfbb', dot: '#d9ccb8', shadow: '78,52,26' },
+  dark: { face: '#5e564c', line: '#72695e', dot: '#81776b', shadow: '0,0,0' },
 };
 
 const SURFACES = {
@@ -133,15 +133,18 @@ function finish(c: HTMLCanvasElement) {
   return tex;
 }
 
-function shadowTexture(color: string) {
+/** Dark under the cube and gone well before the edge of the screen. `color` is "r,g,b". */
+function shadowTexture(color: string, strength: number) {
   const c = document.createElement('canvas');
-  c.width = c.height = 128;
+  c.width = c.height = 256;
   const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, color);
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16, fall = (1 - t * t) ** 2;
+    grad.addColorStop(t, `rgba(${color},${(strength * fall).toFixed(3)})`);
+  }
   g.fillStyle = grad;
-  g.fillRect(0, 0, 128, 128);
+  g.fillRect(0, 0, 256, 256);
   return new THREE.CanvasTexture(c);
 }
 
@@ -156,9 +159,9 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
   const core = new THREE.Mesh(new RoundedBoxGeometry(N, N, N, 4, 0.18), mat);
 
   const shadowMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(size * 2.2, size * 2.2), shadowMat);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(size * 1.75, size * 1.75), shadowMat);
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = -size / 2 - 0.9;
+  shadow.position.y = -size / 2 - 0.5;
 
   const foliage = new THREE.Group();
   let hedge: Hedge | null = null;
@@ -178,10 +181,14 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
     }
     mat.map?.dispose();
     mat.map = faceTexture(N, t, showGrid, surface);
+    // Light paper skips tone mapping, which would grey it down to the colour of the page behind it.
+    mat.toneMapped = !(surface === 'paper' && t === 'light');
+    mat.emissiveMap = mat.toneMapped ? null : mat.map;
+    mat.emissive.set(mat.toneMapped ? '#000000' : '#585550');
     mat.roughness = surface === 'paper' ? 0.95 : SURFACES[surface].roughness;
     mat.needsUpdate = true;
     shadowMat.map?.dispose();
-    shadowMat.map = shadowTexture(PALETTE[t].shadow);
+    shadowMat.map = shadowTexture(PALETTE[t].shadow, t === 'light' ? 0.5 : 0.75);
     shadowMat.needsUpdate = true;
   };
   setLook(theme, grid);

@@ -1,5 +1,7 @@
 /** Visual scale only; never apply to the occupied grid cells or movement path. */
 export const PIECE_SCALE = 0.75;
+/** Classic arrows are drawn bolder, so they stay easy to read on the biggest cubes. */
+export const ARROW_SCALE = 0.96;
 export const EXIT_START_SPEED = 6.5;
 export const EXIT_ACCELERATION = 32;
 

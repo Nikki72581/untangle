@@ -694,6 +694,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* The puzzle can be played from the keyboard (see setupKeys in main.ts). */
 #scene { border-radius: 18px; }
 #scene:focus { outline: none; }
+#scene { -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent); } /* nothing ends in a hard line at the bottom */
 #scene:focus-visible { box-shadow: 0 0 0 2px var(--btn-line); }
 /* A ring around the head of the piece picked with the keyboard. */
 .key-ring {

@@ -101,7 +101,7 @@ class Game {
   private root = new THREE.Group(); // cube + arrows, gently floats
   private clock = new THREE.Clock();
   private raycaster = new THREE.Raycaster();
-  private ambient = new THREE.AmbientLight(0xfff8ee, 1.3);
+  private ambient = new THREE.AmbientLight(0xfff8ee, 1.2);
 
   level!: Level;
   private views: ArrowView[] = [];
@@ -172,7 +172,7 @@ class Game {
     // Lights ride along with the camera, so whichever side of the cube you turn
     // towards is lit the same way (no permanently dark underside).
     this.scene.add(this.ambient, this.camera);
-    const key = new THREE.DirectionalLight(0xfff4e6, 1.5);
+    const key = new THREE.DirectionalLight(0xfff4e6, 1.85);
     key.position.set(3, 5, 2); // above-right of the viewer
     const fill = new THREE.DirectionalLight(0xf0e6ff, 0.45);
     fill.position.set(-4, -1, 1);
@@ -453,7 +453,7 @@ class Game {
 
   private resetCamera() {
     this.camAnim = null;
-    const distance = this.fitDistance();
+    const distance = this.fitDistance() * 0.93; // seen from here the corners leave a little room to spare
     // Drop any glide still in progress, then set the default upright view.
     this.controls.stop();
     this.controls.target.set(0, 0, 0);
