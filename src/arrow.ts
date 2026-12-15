@@ -62,6 +62,7 @@ function glowMap() {
 }
 const WHITE = new THREE.Color('#ffffff');
 const NEON_TMP = new THREE.Color();
+const GLOW_TAN = new THREE.Vector3();
 // A chunky, rounded arrow tip, like a pressed sweet. It shares the rope's
 // vertex-colour shading so it matches the body.
 const candyHeadGeo = (() => {
@@ -334,39 +335,83 @@ export class ArrowView {
     if (this.halo) this.layoutGlow();
   }
 
-  /** Lay the neon light pool on the cube under the tube, from just behind the
-   * tail to just past the arrow tip. Ends sit exactly on the texture's ramps. */
+  /** Sideways direction of the light ribbon along path segment `k` (pts[k] → pts[k+1]). */
+  private segRight(k: number, out: THREE.Vector3): THREE.Vector3 {
+    k = THREE.MathUtils.clamp(k, 0, this.pts.length - 2);
+    const tan = GLOW_TAN.copy(this.pts[k + 1]).sub(this.pts[k]);
+    if (tan.lengthSq() < 1e-10) return k > 0 ? this.segRight(k - 1, out) : out.set(1, 0, 0);
+    return out.copy(this.nrms[k]).add(this.nrms[k + 1]).cross(tan).normalize();
+  }
+
+  /**
+   * Lay the neon light pool on the cube under the tube, from just behind the
+   * tail to just past the arrow tip. The ribbon only has rows at its ends and
+   * at the path's corners. Each corner gets a mitred row, so the light turns
+   * the bend cleanly: no overlapping, extra-bright wedge where it folds.
+   */
   private layoutGlow() {
     const halo = this.halo!;
     const L = this.bodyLen;
-    const tip = 0.44 * PIECE_SCALE + GLOW_CAP * 0.6;
-    const stations: [number, number][] = [];
-    for (let k = 0; k <= 2; k++) stations.push([-GLOW_CAP + GLOW_CAP * k / 2, 0.25 * k / 2]);
-    const steps = Math.max(1, Math.ceil(L / 0.14));
-    for (let k = 1; k <= steps; k++) stations.push([L * k / steps, 0.25 + 0.5 * k / steps]);
-    for (let k = 1; k <= 2; k++) stations.push([L + tip * k / 2, 0.75 + 0.25 * k / 2]);
-    if (halo.geometry.getAttribute('position')?.count !== stations.length * 2) {
-      halo.geometry.dispose();
-      halo.geometry = glowGeometry(stations.length);
-    }
+    const from = this.offset - GLOW_CAP;
+    const tail = this.offset;
+    const head = this.offset + L;
+    const to = head + 0.44 * PIECE_SCALE + GLOW_CAP * 0.6;
+    // Texture rows: 0..0.25 over the tail cap, 0.25..0.75 along the body, 0.75..1 past the tip.
+    const vAt = (d: number) => d <= tail ? 0.25 * (d - from) / (tail - from)
+      : d <= head ? 0.25 + 0.5 * (d - tail) / Math.max(1e-6, L)
+      : 0.75 + 0.25 * (d - head) / (to - head);
+    const rows: { d: number; corner: number }[] = [];
+    const add = (d: number, corner = -1) => {
+      const near = rows.find(r => Math.abs(r.d - d) < 1e-4);
+      if (near) { if (corner >= 0) near.corner = corner; return; }
+      rows.push({ d, corner });
+    };
+    add(from); add(tail); add(head); add(to);
+    for (let k = 1; k < this.pts.length - 1; k++) if (this.cum[k] > from && this.cum[k] < to) add(this.cum[k], k);
+    rows.sort((a, b) => a.d - b.d);
+
     const pos = halo.geometry.getAttribute('position') as THREE.BufferAttribute;
     const uv = halo.geometry.getAttribute('uv') as THREE.BufferAttribute;
-    const right = new THREE.Vector3();
-    stations.forEach(([s, v], i) => {
-      const d = this.offset + s;
-      const smp = this.sample(Math.max(0, d));
-      if (d < 0) smp.pos.addScaledVector(smp.tan, d);
+    const p = new THREE.Vector3(), n = new THREE.Vector3(), side = new THREE.Vector3(), other = new THREE.Vector3();
+    rows.forEach(({ d, corner }, i) => {
+      let half = GLOW_HALF;
+      if (d < 0) {
+        // Behind the path's start: carry on straight.
+        p.copy(this.pts[1]).sub(this.pts[0]).normalize().multiplyScalar(d).add(this.pts[0]);
+        n.copy(this.nrms[0]);
+        this.segRight(0, side);
+      } else if (corner >= 0) {
+        // Mitre: the bisector of the two sides, lengthened so the edges stay parallel.
+        p.copy(this.pts[corner]);
+        n.copy(this.nrms[corner]);
+        this.segRight(corner - 1, side);
+        this.segRight(corner, other);
+        const dot = side.dot(other);
+        side.add(other);
+        if (side.lengthSq() < 1e-6) this.segRight(corner, side);
+        else { side.normalize(); half = GLOW_HALF / Math.max(0.5, Math.sqrt((1 + dot) / 2)); }
+      } else {
+        let k = 0;
+        while (k < this.cum.length - 2 && this.cum[k + 1] < d) k++;
+        const seg = this.cum[k + 1] - this.cum[k];
+        const t = seg > 0 ? THREE.MathUtils.clamp((d - this.cum[k]) / seg, 0, 1) : 0;
+        p.copy(this.pts[k]).lerp(this.pts[k + 1], t);
+        n.copy(this.nrms[k]).lerp(this.nrms[k + 1], t).normalize();
+        this.segRight(k, side);
+      }
       // Rest the light on the cube face, just above it.
-      smp.pos.addScaledVector(smp.nrm, 0.012 - LIFT);
-      right.crossVectors(smp.nrm, smp.tan).normalize();
-      pos.setXYZ(i * 2, smp.pos.x - right.x * GLOW_HALF, smp.pos.y - right.y * GLOW_HALF, smp.pos.z - right.z * GLOW_HALF);
-      pos.setXYZ(i * 2 + 1, smp.pos.x + right.x * GLOW_HALF, smp.pos.y + right.y * GLOW_HALF, smp.pos.z + right.z * GLOW_HALF);
+      p.addScaledVector(n, 0.012 - LIFT);
+      pos.setXYZ(i * 2, p.x - side.x * half, p.y - side.y * half, p.z - side.z * half);
+      pos.setXYZ(i * 2 + 1, p.x + side.x * half, p.y + side.y * half, p.z + side.z * half);
+      const v = vAt(d);
       uv.setXY(i * 2, 0, v);
       uv.setXY(i * 2 + 1, 1, v);
     });
+    halo.geometry.setDrawRange(0, (rows.length - 1) * 6);
     pos.needsUpdate = uv.needsUpdate = true;
     halo.geometry.computeBoundingSphere();
   }
+
 
   /** Change only the render skin; keep the exact path, offset, state and progress. */
   setStyle(style: PieceStyle) {
@@ -491,7 +536,7 @@ export class ArrowView {
         blending: this.dark ? THREE.AdditiveBlending : THREE.NormalBlending,
         polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
       });
-      this.halo = new THREE.Mesh(glowGeometry(2), material);
+      this.halo = new THREE.Mesh(glowGeometry(this.pts.length + 4), material);
       this.halo.raycast = () => {};
       this.halo.renderOrder = -1;
       this.halo.frustumCulled = false;
