@@ -71,6 +71,7 @@ Import the GitHub repo at vercel.com/new; it detects Vite (build `npm run build`
 
 ## Code layout
 
+- `src/more-games.js`, `src/more-games.css`: the small picture of a sibling game beside the progress bar, and the line that slides out now and then (its wording and how often). The same in all five games
 - `src/cube.ts` — surface grid of the cube, moving over edges, exit paths
 - `src/level.ts` — level generator (always solvable), blocking check, arrow colours
 - `src/arrow.ts` — arrow rendering and animation
