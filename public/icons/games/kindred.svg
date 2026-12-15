@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Kindred app icon: three fanned word cards in Sandfall's palette.
+       Full-bleed square (no transparency) so iOS and Android can round it. -->
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f8f1e7"/>
+      <stop offset="1" stop-color="#f0e2cb"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#paper)"/>
+  <ellipse cx="256" cy="432" rx="170" ry="18" fill="#5a4128" opacity="0.12"/>
+  <g transform="rotate(-16 256 410)">
+    <rect x="170" y="120" width="172" height="248" rx="20" fill="#fffaf3" stroke="#d9ccb9" stroke-width="6"/>
+    <path d="M190 120h132a20 20 0 0 1 20 20v32H170v-32a20 20 0 0 1 20-20z" fill="#7eaea3"/>
+  </g>
+  <g transform="rotate(14 256 410)">
+    <rect x="170" y="120" width="172" height="248" rx="20" fill="#fffaf3" stroke="#d9ccb9" stroke-width="6"/>
+    <path d="M190 120h132a20 20 0 0 1 20 20v32H170v-32a20 20 0 0 1 20-20z" fill="#d16942"/>
+  </g>
+  <rect x="170" y="104" width="172" height="248" rx="20" fill="#fffaf3" stroke="#cdbfa9" stroke-width="6"/>
+  <path d="M190 104h132a20 20 0 0 1 20 20v32H170v-32a20 20 0 0 1 20-20z" fill="#eba65d"/>
+  <rect x="196" y="226" width="120" height="18" rx="9" fill="#3c3a36"/>
+  <rect x="214" y="256" width="84" height="12" rx="6" fill="#8a8378" opacity="0.55"/>
+  <path d="M232 308h48" stroke="#d9ccb9" stroke-width="6" stroke-linecap="round"/>
+</svg>
