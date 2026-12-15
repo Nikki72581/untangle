@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CubeControls } from './cube-controls';
 import { ArrowView } from './arrow';
 import { Theme, buildCube } from './board';
 import { LOOKS, Look, lookById, lookFromLegacy } from './themes';
@@ -69,6 +69,8 @@ interface Save {
   marks?: [number, number][];
   history: Move[];
   cam: [number, number, number];
+  /** Camera up, since free turning can roll the view. Missing in older saves. */
+  up?: [number, number, number];
   at: number;
 }
 
@@ -95,7 +97,7 @@ class Game {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
-  private controls: OrbitControls;
+  private controls: CubeControls;
   private root = new THREE.Group(); // cube + arrows, gently floats
   private clock = new THREE.Clock();
   private raycaster = new THREE.Raycaster();
@@ -156,17 +158,15 @@ class Game {
   private doneTimer = 0;
   private hintCooldown = 0;
 
-  private camAnim: { from: THREE.Vector3; to: THREE.Vector3; t: number } | null = null;
+  private camAnim: { from: THREE.Vector3; to: THREE.Vector3; up: THREE.Vector3; t: number } | null = null;
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
 
-    this.controls = new OrbitControls(this.camera, this.canvas);
-    this.controls.enablePan = false;
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.08;
+    // Free turning in every direction (no stop at the top or bottom), see cube-controls.ts.
+    this.controls = new CubeControls(this.camera, this.canvas);
     this.controls.rotateSpeed = 0.8;
 
     // Lights ride along with the camera, so whichever side of the cube you turn
@@ -361,11 +361,12 @@ class Game {
   private save() {
     if (this.over || this.dailyComplete()) return;
     const c = this.camera.position;
+    const u = this.camera.up;
     store.set(this.saveKey(), {
       v: SAVE_VERSION, level: this.level.number, count: this.level.arrows.length,
       removed: [...this.removed], hearts: this.hearts, undosLeft: this.undosLeft,
       maxHearts: this.maxHearts, maxUndos: this.maxUndos, clean: this.clean,
-      marks: [...this.marks], history: this.history, cam: [c.x, c.y, c.z], at: Date.now(),
+      marks: [...this.marks], history: this.history, cam: [c.x, c.y, c.z], up: [u.x, u.y, u.z], at: Date.now(),
     } satisfies Save);
   }
 
@@ -384,7 +385,8 @@ class Game {
         !Array.isArray(s.history) || !s.history.every((move) => move && validHearts(move.hearts) &&
           ((move.kind === 'hit' && (move.id === undefined || validId(move.id)) && (move.prev === undefined || validId(move.prev))) ||
             (move.kind === 'exit' && validId(move.id)))) ||
-        !Array.isArray(s.cam) || s.cam.length !== 3 || !s.cam.every(Number.isFinite)) return null;
+        !Array.isArray(s.cam) || s.cam.length !== 3 || !s.cam.every(Number.isFinite) ||
+        (s.up !== undefined && (!Array.isArray(s.up) || s.up.length !== 3 || !s.up.every(Number.isFinite)))) return null;
     return s;
   }
 
@@ -406,7 +408,15 @@ class Game {
     this.marks = parseMarks(s.marks, s.count) ?? new Map();
     this.showMarks();
     const cam = new THREE.Vector3(...s.cam);
-    if (cam.lengthSq() > 0) this.camera.position.copy(cam);
+    if (cam.lengthSq() > 0) {
+      this.camera.position.copy(cam);
+      const up = s.up ? new THREE.Vector3(...s.up) : new THREE.Vector3(0, 1, 0);
+      // An up along the eye line would leave the view undefined, so fall back to the default view's up.
+      if (up.lengthSq() > 0 && up.clone().normalize().cross(cam.clone().normalize()).lengthSq() > 1e-4) this.camera.up.copy(up).normalize();
+      else if (up.lengthSq() > 0) this.camera.up.set(0, 0, -Math.sign(cam.y) || -1);
+      this.controls.stop();
+      this.controls.update();
+    }
   }
 
   private fitDistance() {
@@ -422,15 +432,13 @@ class Game {
   private resetCamera() {
     this.camAnim = null;
     const distance = this.fitDistance();
-    // Flush pending orbit inertia before setting the new view.
-    const damping = this.controls.enableDamping;
-    this.controls.enableDamping = false;
-    this.controls.update();
+    // Drop any glide still in progress, then set the default upright view.
+    this.controls.stop();
     this.controls.target.set(0, 0, 0);
     this.controls.maxDistance = Math.max(CUBE_SIZE * 5, distance * 1.4);
+    this.camera.up.set(0, 1, 0);
     this.camera.position.set(1, 0.85, 1.25).normalize().multiplyScalar(distance);
     this.controls.update();
-    this.controls.enableDamping = damping;
   }
 
   private resize() {
@@ -582,7 +590,8 @@ class Game {
     // Look at that face from a slight angle so it still reads as a cube.
     const tilt = new THREE.Vector3(0.35, 0.3, 0.35).projectOnPlane(n);
     const to = n.add(tilt).normalize().multiplyScalar(this.camera.position.length());
-    this.camAnim = { from: this.camera.position.clone(), to, t: 0 };
+    this.controls.stop();
+    this.camAnim = { from: this.camera.position.clone(), to, up: this.camera.up.clone(), t: 0 };
 
     return true;
   }
@@ -639,7 +648,7 @@ class Game {
     this.canvas.addEventListener('pointermove', (e) => {
       if (down?.id === e.pointerId && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 8) down = null;
     });
-    // Listen in the capture phase before OrbitControls releases pointer capture.
+    // Listen in the capture phase before the camera controls release pointer capture.
     window.addEventListener('pointerup', (e) => {
       if (!pointers.delete(e.pointerId)) return;
       const tap = down;
@@ -1077,10 +1086,8 @@ class Game {
     this.celebration.group.position.y = this.root.position.y;
     this.root.scale.setScalar(this.rootScale * this.celebration.scale);
 
-    if (this.camAnim && this.reducedMotion.matches) {
-      this.camera.position.copy(this.camAnim.to);
-      this.camAnim = null;
-    }
+    // With Reduced Motion, jump straight to the end of the turn.
+    if (this.camAnim && this.reducedMotion.matches) this.camAnim.t = 1;
     if (this.camAnim) {
       this.camAnim.t = Math.min(1, this.camAnim.t + dt / 0.7);
       const k = 1 - Math.pow(1 - this.camAnim.t, 3);
@@ -1091,6 +1098,8 @@ class Game {
       const turn = new THREE.Quaternion().setFromUnitVectors(from, to);
       const rotation = new THREE.Quaternion().slerp(turn, k);
       this.camera.position.copy(this.camAnim.from).applyQuaternion(rotation);
+      // Carry up along with the turn so the view never flips mid-swing.
+      this.camera.up.copy(this.camAnim.up).applyQuaternion(rotation);
       if (this.camAnim.t >= 1) this.camAnim = null;
     }
 
