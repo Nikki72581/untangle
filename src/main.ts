@@ -11,7 +11,8 @@ import { completedDates, dailyDate, dailyStats } from './daily';
 import type { Difficulty } from './level';
 import { Feedback } from './feedback';
 import { Effects } from './effects';
-import { BASE_HEARTS, BASE_UNDOS, MAX_BONUS_HEARTS, MAX_BONUS_UNDOS, RunRewards, failLevel, finishLevel, parseRewards, rewardMessage } from './rewards';
+import { Celebration, Tier, celebrationTier } from './celebration';
+import { BASE_HEARTS, BASE_UNDOS, MAX_BONUS_HEARTS, MAX_BONUS_UNDOS, LevelResult, RunRewards, STREAK_FOR_UNDO, failLevel, finishLevel, parseRewards, rewardMessage } from './rewards';
 
 const MAX_HEARTS = BASE_HEARTS;
 /** On-screen width of the cube in world units, whatever its grid size. */
@@ -101,6 +102,8 @@ class Game {
   private foliagePoints: THREE.Vector3[] = [];
   private feedback = new Feedback();
   private effects = new Effects();
+  private celebration = new Celebration();
+  private rootScale = 1;
   private showEffects = store.read(EFFECTS_KEY) !== 'off';
   private cube: ReturnType<typeof buildCube> | null = null;
   private removed = new Set<number>();
@@ -168,7 +171,7 @@ class Game {
     const fill = new THREE.DirectionalLight(0xf0e6ff, 0.45);
     fill.position.set(-4, -1, 1);
     this.camera.add(key, fill);
-    this.scene.add(this.root);
+    this.scene.add(this.root, this.celebration.group);
 
     this.feedback.setSound(store.read(SOUND_KEY) === 'on');
     this.feedback.setHaptics(store.read(HAPTICS_KEY) !== 'off');
@@ -294,6 +297,7 @@ class Game {
     for (const view of this.views) view.dispose();
     this.root.clear();
     this.effects.clear();
+    this.celebration.clear();
     if (this.cube) {
       this.cube.disposeFoliage();
       this.scene.remove(this.cube.shadow);
@@ -317,6 +321,7 @@ class Game {
     const { N, arrows } = this.level;
     // Bigger grids are scaled down so the cube stays the same size and the arrows get smaller.
     this.root.scale.setScalar(CUBE_SIZE / N);
+    this.rootScale = CUBE_SIZE / N;
     this.effects.group.scale.setScalar(N / CUBE_SIZE);
     this.root.add(this.effects.group);
     this.cube = buildCube(N, CUBE_SIZE, this.theme(), this.showGrid, this.look.surface);
@@ -443,33 +448,39 @@ class Game {
       this.history.push({ kind: 'exit', id, hearts: this.hearts });
       this.removed.add(id);
       view.exit();
-      this.feedback.play(this.removed.size === this.level.arrows.length ? 'complete' : 'clear', this.reducedMotion.matches);
+      const finished = this.removed.size === this.level.arrows.length;
+      // Rewards are settled now so the final tap's sound and buzz can match the celebration.
+      const result = finished && this.mode !== 'daily' && this.rewardsKey() ? finishLevel(this.rewards(), this.hearts, this.clean) : null;
+      const tier = celebrationTier(!!result?.perfect, result?.next.streak ?? 0);
+      this.feedback.play(finished ? (tier === 'calm' ? 'complete' : tier) : 'clear', this.reducedMotion.matches);
       this.advanceGuide();
-      if (this.removed.size === this.level.arrows.length) {
+      if (finished) {
         this.over = true;
         // Move on now, so closing the app on the "complete" card still lands on the next level.
         store.remove(this.saveKey());
         if (this.guideStep) this.finishGuide();
+        this.celebrate(tier);
+        // Give the bloom a moment before the card covers the cube.
+        const cardDelay = tier === 'calm' ? 1200 : tier === 'perfect' ? 1500 : 1800;
         if (this.mode === 'daily') {
           this.recordDailyCompletion();
           const stats = dailyStats([...this.completed]);
           const day = this.dailyDay;
           this.doneTimer = window.setTimeout(() => this.showDone('DAILY · COMPLETE', 'A moment of calm',
             `${day} · ${stats.current} day streak. A new puzzle arrives at midnight UTC.`, 'BACK TO MENU',
-            () => { this.loadModeProgress(); this.openMenu(); }), 1000);
+            () => { this.loadModeProgress(); this.openMenu(); }, { tier }), cardDelay);
         } else {
           store.write(this.levelKey(), String(this.level.number + 1));
           let text = `All ${this.level.arrows.length} pieces found their way out.`;
           let eyebrow = this.mode === 'zen' ? 'ZEN · COMPLETE' : `${this.level.difficulty.toUpperCase()} · COMPLETE`;
-          if (this.rewardsKey()) {
-            const result = finishLevel(this.rewards(), this.hearts, this.clean);
+          if (result) {
             this.setRewards(result.next);
             text += ' ' + rewardMessage(result);
             if (result.perfect) eyebrow = `PERFECT · ${eyebrow}`;
           }
           this.doneTimer = window.setTimeout(() => this.showDone(eyebrow, `Level ${this.level.number}`,
             text, 'NEXT LEVEL',
-            () => this.loadLevel(this.level.number + 1)), 1000);
+            () => this.loadLevel(this.level.number + 1), { tier, result }), cardDelay);
         }
       }
     } else {
@@ -960,15 +971,55 @@ class Game {
     }
   }
 
-  private showDone(eyebrow: string, title: string, text: string, btn: string, action: () => void) {
+  private showDone(eyebrow: string, title: string, text: string, btn: string, action: () => void, win?: { tier: Tier; result?: LevelResult | null }) {
     $('doneEyebrow').textContent = eyebrow;
     $('doneTitle').textContent = title;
     $('doneText').textContent = text;
+    const card = $('doneCard');
+    if (win) card.dataset.tier = win.tier;
+    else delete card.dataset.tier;
+    this.renderBadges(win?.result ?? null);
     const b = $('doneBtn');
     b.textContent = btn;
     b.onclick = action;
     $('done').hidden = false;
     b.focus({ preventScroll: true });
+  }
+
+  /** Visual extras on the level-complete card: what was earned, and progress to the streak undo. The text says the same for screen readers. */
+  private renderBadges(result: LevelResult | null) {
+    const row = $('doneBadges');
+    row.replaceChildren();
+    row.hidden = !result?.perfect;
+    if (!result?.perfect) return;
+    const chip = (label: string, kind: string) => {
+      const el = document.createElement('span');
+      el.className = `done-chip ${kind}`;
+      el.textContent = label;
+      row.append(el);
+    };
+    if (result.earnedHeart) chip('+1 ♥', 'chip-heart');
+    if (result.earnedUndo) chip('+1 UNDO', 'chip-undo');
+    const streak = result.next.streak;
+    const pips = document.createElement('span');
+    pips.className = 'done-pips';
+    const filled = result.earnedUndo ? STREAK_FOR_UNDO : streak % STREAK_FOR_UNDO;
+    for (let i = 0; i < STREAK_FOR_UNDO; i++) {
+      const pip = document.createElement('i');
+      if (i < filled) pip.className = 'on';
+      pip.style.setProperty('--i', String(i));
+      pips.append(pip);
+    }
+    const label = document.createElement('b');
+    label.textContent = streak > 1 ? `${streak} IN A ROW` : 'STREAK';
+    pips.append(label);
+    row.append(pips);
+  }
+
+  /** The 3D part of a level clear. Reduce Motion skips it; the card still fades in. */
+  private celebrate(tier: Tier) {
+    if (this.reducedMotion.matches) return;
+    this.celebration.play(tier, this.look.surface, this.theme(), CUBE_SIZE, this.palette.colors, this.showEffects);
   }
 
   // ---------- loop ----------
@@ -991,6 +1042,10 @@ class Game {
       this.cube.updateFoliage(dt, this.foliagePoints, environmental);
     }
     this.root.position.y = environmental ? Math.sin(t * 1.1) * 0.06 : 0;
+    if (animate) this.celebration.update(dt);
+    else this.celebration.clear();
+    this.celebration.group.position.y = this.root.position.y;
+    this.root.scale.setScalar(this.rootScale * this.celebration.scale);
 
     if (this.camAnim && this.reducedMotion.matches) {
       this.camera.position.copy(this.camAnim.to);

@@ -1,5 +1,5 @@
 /** Short original synthesized cues. No audio assets, music, or autoplay. */
-export type Cue = 'clear' | 'blocked' | 'undo' | 'hint' | 'complete';
+export type Cue = 'clear' | 'blocked' | 'undo' | 'hint' | 'complete' | 'perfect' | 'streak';
 type Note = { hz: number; at: number; duration: number; volume: number };
 export const CUES: Record<Cue, readonly Note[]> = {
   clear: [{ hz: 660, at: 0, duration: .13, volume: .055 }, { hz: 880, at: .045, duration: .19, volume: .035 }],
@@ -7,9 +7,13 @@ export const CUES: Record<Cue, readonly Note[]> = {
   undo: [{ hz: 587, at: 0, duration: .12, volume: .035 }, { hz: 440, at: .055, duration: .13, volume: .025 }],
   hint: [{ hz: 784, at: 0, duration: .20, volume: .035 }],
   complete: [{ hz: 523.25, at: 0, duration: .32, volume: .045 }, { hz: 659.25, at: .09, duration: .33, volume: .04 }, { hz: 783.99, at: .18, duration: .40, volume: .035 }, { hz: 1046.5, at: .27, duration: .42, volume: .025 }],
+  // A perfect level lifts through a major seventh before it settles.
+  perfect: [{ hz: 659.25, at: 0, duration: .32, volume: .045 }, { hz: 783.99, at: .08, duration: .34, volume: .04 }, { hz: 987.77, at: .16, duration: .38, volume: .03 }, { hz: 1046.5, at: .28, duration: .48, volume: .028 }],
+  // A streak rings out on open fifths.
+  streak: [{ hz: 392, at: 0, duration: .5, volume: .04 }, { hz: 587.33, at: .08, duration: .46, volume: .038 }, { hz: 783.99, at: .17, duration: .46, volume: .032 }, { hz: 1174.66, at: .28, duration: .5, volume: .024 }],
 };
 export const HAPTICS: Record<Cue, number | number[]> = {
-  clear: 12, blocked: 24, undo: 10, hint: 8, complete: [15, 45, 20],
+  clear: 12, blocked: 24, undo: 10, hint: 8, complete: [15, 45, 20], perfect: [15, 40, 15, 25], streak: [12, 30, 12, 30, 12],
 };
 
 /**
@@ -150,7 +154,7 @@ export class Feedback {
   private tone(cue: Cue, context: AudioContext) {
     try {
       const time = context.currentTime;
-      if (cue !== 'complete' && time - this.lastCue < .065) return;
+      if (cue !== 'complete' && cue !== 'perfect' && cue !== 'streak' && time - this.lastCue < .065) return;
       this.lastCue = time;
       for (const note of CUES[cue]) {
         const start = time + note.at;

@@ -161,6 +161,65 @@ h1 {
   background: var(--ink); color: var(--paper);
 }
 
+/* Level-complete celebration. Each theme lends the card its own accent;
+   perfect levels get a ring and streaks a single sheen across the card. */
+:root { --celebrate: #c0674f; }
+:root[data-theme='dark'] { --celebrate: #d98a72; }
+:root[data-look='garden'] { --celebrate: #6f9a52; }
+:root[data-theme='dark'][data-look='garden'] { --celebrate: #8fb26a; }
+:root[data-look='candy'] { --celebrate: #e2496f; }
+:root[data-theme='dark'][data-look='candy'] { --celebrate: #e17c98; }
+:root[data-look='cabin'] { --celebrate: #c07a2e; }
+:root[data-theme='dark'][data-look='cabin'] { --celebrate: #d39a45; }
+:root[data-look='winter'] { --celebrate: #4f8fb0; }
+:root[data-theme='dark'][data-look='winter'] { --celebrate: #8fbfd6; }
+:root[data-look='zen'] { --celebrate: #8a7a5a; }
+:root[data-theme='dark'][data-look='zen'] { --celebrate: #b9a888; }
+
+.done-card[data-tier] { position: relative; overflow: hidden; animation: settle 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.done-card[data-tier] > * { animation: rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.done-card[data-tier] > :nth-child(2) { animation-delay: 0.08s; }
+.done-card[data-tier] > :nth-child(3) { animation-delay: 0.16s; }
+.done-card[data-tier] > :nth-child(4) { animation-delay: 0.22s; }
+.done-card[data-tier] > :nth-child(5) { animation-delay: 0.3s; }
+.done-card[data-tier='perfect'], .done-card[data-tier='streak'] {
+  box-shadow: 0 0 0 2px var(--celebrate), 0 0 34px -6px var(--celebrate), 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+.done-card[data-tier='streak']::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, var(--sheen-strong, rgba(255, 255, 255, 0.55)) 50%, transparent 65%);
+  transform: translateX(-120%); animation: sheen 1.3s 0.35s ease-in-out forwards;
+}
+:root[data-theme='dark'] .done-card[data-tier='streak']::after { --sheen-strong: rgba(255, 240, 215, 0.14); }
+
+.done-badges { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 12px; }
+.done-badges[hidden] { display: none; }
+.done-chip {
+  font-size: 12px; font-weight: 700; letter-spacing: 0.12em; color: var(--ink);
+  border: 1.5px solid var(--celebrate); border-radius: 999px; padding: 5px 11px;
+  animation: pop 0.45s 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+}
+.done-chip.chip-undo { animation-delay: 0.55s; }
+.done-pips { display: inline-flex; align-items: center; gap: 5px; }
+.done-pips i {
+  width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--celebrate);
+  animation: pop 0.4s calc(0.5s + var(--i) * 0.12s) cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+}
+.done-pips i.on { background: var(--celebrate); }
+.done-pips b { font-size: 11px; letter-spacing: 0.14em; color: var(--muted); margin-left: 4px; }
+:root[data-text='large'] .done-chip, :root[data-text='large'] .done-pips b { font-size: 13px; }
+
+@keyframes settle { 0% { opacity: 0; transform: translateY(14px) scale(0.96); } 60% { transform: translateY(-2px) scale(1.01); } 100% { opacity: 1; transform: none; } }
+@keyframes pop { 0% { opacity: 0; transform: scale(0.4); } 100% { opacity: 1; transform: none; } }
+@keyframes sheen { to { transform: translateX(120%); } }
+@keyframes softfade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  /* Calm version: the card simply fades in, nothing moves or scales. */
+  .done-card[data-tier], .done-card[data-tier] > *, .done-chip, .done-pips i { animation: none; }
+  .done-card[data-tier] { animation: softfade 0.4s ease; }
+  .done-card[data-tier='streak']::after { display: none; }
+}
+
 /* ---------- Menu ---------- */
 .menu {
   position: absolute; inset: 0; z-index: 5;
