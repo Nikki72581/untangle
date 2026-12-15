@@ -92,7 +92,11 @@ export function creatureRadius(style: PieceStyle, s: number) {
   return (0.174 + 0.061 * segment) * (0.64 + 0.36 * ease);
 }
 export const CANDY_RADIUS = 0.15;
-export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : style === 'candy' ? 0.82 : 1;
+// Caterpillars lie low on the hedge (a soft oval, not a full tube), so on an edge
+// it is clear which ones sit in a path and which only overhang from the next face.
+export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : style === 'candy' ? 0.82 : 0.5;
+/** Vertical squash of the caterpillar's head, matching the lower body. */
+export const CATERPILLAR_HEAD_SQUASH = 0.76;
 
 /** Candy rope stripes: 0 on the base colour, 1 on a cream stripe. The stripes
  * spiral around the rope, softened at their edges so they don't alias. */

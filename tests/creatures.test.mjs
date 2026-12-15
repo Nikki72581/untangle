@@ -5,7 +5,8 @@ import { creatureRadius, creatureThickness, skinTone, faceGeometry, animatedFace
 test('sculpted profiles are dimensional, tapered, and inside the cell', () => {
   assert.equal(creatureThickness('classic'), 0.2);
   assert.equal(creatureRadius('classic', 0.5, 3), 0.16);
-  assert.ok(creatureThickness('caterpillar') > 0.8);
+  // Caterpillars are flattened so edge blockers read clearly, but still dimensional.
+  assert.ok(creatureThickness('caterpillar') >= 0.5 && creatureThickness('caterpillar') < 0.8);
   assert.ok(creatureRadius('caterpillar', 0) < creatureRadius('caterpillar', 1.5));
   for (const style of ['caterpillar', 'candy']) {
     for (let s = 0; s <= 3; s += 0.01) {
