@@ -17,7 +17,7 @@ Then open http://localhost:5173.
 
 ## Levels
 
-Level 1 is a small 3×3×3 warm-up. From level 2 on, each level rolls a difficulty that trends upwards but varies, so a hard level can be followed by an easier one:
+Level 1 is a small 3×3×3 warm-up. Levels 2 to 5 have 14, 20, 28 and 36 pieces. From there to level 29 the count climbs by about 7% a level to about 200, with some easier levels as breathers and none above the trend. From level 30 each level rolls a difficulty, mostly Extreme with easier ones mixed in. A puzzle begun before this climb was added (December 2026) reopens as it was.
 
 | Difficulty | Arrows |
 | --- | --- |
@@ -78,7 +78,7 @@ Import the GitHub repo at vercel.com/new; it detects Vite (build `npm run build`
 
 ## Code layout
 
-- `src/more-games.js`, `src/more-games.css`: the small picture of a sibling game beside the progress bar, and the line that slides out now and then (its wording and how often). The same in all five games
+- `src/more-games.js`, `src/more-games.css`: the small picture of a sibling game beside the progress bar, the line that sometimes shows on a finished level's card (its wording and how often), and the menu's link to cozyhillgames.com. The same in all five games
 - `src/cube.ts` — surface grid of the cube, moving over edges, exit paths
 - `src/level.ts` — level generator (always solvable), blocking check, arrow colours
 - `src/arrow.ts` — arrow rendering and animation
