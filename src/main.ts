@@ -893,7 +893,8 @@ class Game {
     const complete = this.dailyComplete();
     $('mRestart').hidden = !started || complete;
     const late = this.mode === 'daily' && !complete && this.dailyDay !== dailyDate();
-    $('mRestart').textContent = late ? "GO TO TODAY'S PUZZLE" : this.mode === 'daily' ? 'RESTART PUZZLE' : 'RESTART LEVEL';
+    $('mRestart').classList.toggle('quiet', !late); // the way to today's stands out
+    $('mRestart').textContent = late ? "Go to today's puzzle" : this.mode === 'daily' ? 'Restart puzzle' : 'Restart level';
     const practice = this.mode === 'practice';
     $('mNew').hidden = daily;
     $('practicePicker').hidden = !practice;
@@ -918,7 +919,7 @@ class Game {
   private askConfirm(title: string, text: string, yes: string, action: () => void) {
     $('confirmTitle').textContent = title;
     $('confirmText').textContent = text;
-    $('confirmYes').textContent = yes;
+    $('confirmYes').textContent = sentence(yes);
     this.confirmAction = action;
     this.showPane('menuConfirm');
   }
