@@ -12,6 +12,7 @@ import { ArrowDef, Level, findBlocker, generateLevel, generateDailyLevel, genera
 import { completedDates, dailyDate, dailyStats, dailyToOpen } from './daily';
 import type { Difficulty } from './level';
 import { Feedback } from './feedback';
+import { DEFAULT_ZOOM, refit } from './fit';
 import { Effects } from './effects';
 import { Celebration, Tier, celebrationTier } from './celebration';
 import { Marks, isRepeat, markShows, parseMarks } from './marks';
@@ -71,6 +72,8 @@ interface Save {
   marks?: [number, number][];
   history: Move[];
   cam: [number, number, number];
+  /** The distance that just fitted the cube when this was saved, so it can be fitted to another screen. Missing in older saves. */
+  fit?: number;
   /** Camera up, since free turning can roll the view. Missing in older saves. */
   up?: [number, number, number];
   at: number;
@@ -160,6 +163,8 @@ class Game {
   private doneTimer = 0;
   private hintCooldown = 0;
 
+  /** The distance that just fits the cube on this screen, as of the last resize. */
+  private fit = 0;
   private camAnim: { from: THREE.Vector3; to: THREE.Vector3; up: THREE.Vector3; t: number } | null = null;
 
   constructor() {
@@ -384,7 +389,7 @@ class Game {
 
   // ---------- saving ----------
 
-  private save() {
+  private save(then: Partial<Save> = {}) {
     if (this.over || this.dailyComplete()) return;
     const c = this.camera.position;
     const u = this.camera.up;
@@ -392,7 +397,7 @@ class Game {
       v: SAVE_VERSION, level: this.level.number, count: this.level.arrows.length,
       removed: [...this.removed], hearts: this.hearts, undosLeft: this.undosLeft,
       maxHearts: this.maxHearts, maxUndos: this.maxUndos, clean: this.clean,
-      marks: [...this.marks], history: this.history, cam: [c.x, c.y, c.z], up: [u.x, u.y, u.z], at: Date.now(),
+      marks: [...this.marks], history: this.history, cam: [c.x, c.y, c.z], up: [u.x, u.y, u.z], fit: this.fitDistance(), at: Date.now(), ...then,
     } satisfies Save);
   }
 
@@ -412,6 +417,7 @@ class Game {
           ((move.kind === 'hit' && (move.id === undefined || validId(move.id)) && (move.prev === undefined || validId(move.prev))) ||
             (move.kind === 'exit' && validId(move.id)))) ||
         !Array.isArray(s.cam) || s.cam.length !== 3 || !s.cam.every(Number.isFinite) ||
+        (s.fit !== undefined && !(Number.isFinite(s.fit) && s.fit > 0)) ||
         (s.up !== undefined && (!Array.isArray(s.up) || s.up.length !== 3 || !s.up.every(Number.isFinite)))) return null;
     return s;
   }
@@ -435,7 +441,8 @@ class Game {
     this.showMarks();
     const cam = new THREE.Vector3(...s.cam);
     if (cam.lengthSq() > 0) {
-      this.camera.position.copy(cam);
+      this.fit = this.fitDistance();
+      this.camera.position.copy(cam).setLength(refit(cam.length(), s.fit, this.fit));
       const up = s.up ? new THREE.Vector3(...s.up) : new THREE.Vector3(0, 1, 0);
       // An up along the eye line would leave the view undefined, so fall back to the default view's up.
       if (up.lengthSq() > 0 && up.clone().normalize().cross(cam.clone().normalize()).lengthSq() > 1e-4) this.camera.up.copy(up).normalize();
@@ -457,7 +464,8 @@ class Game {
 
   private resetCamera() {
     this.camAnim = null;
-    const distance = this.fitDistance() * 0.93; // seen from here the corners leave a little room to spare
+    this.fit = this.fitDistance();
+    const distance = this.fit * DEFAULT_ZOOM;
     // Drop any glide still in progress, then set the default upright view.
     this.controls.stop();
     this.controls.target.set(0, 0, 0);
@@ -473,6 +481,14 @@ class Game {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    // Keep the cube the same size against the screen, at the player's own angle and zoom, when the screen turns.
+    const fit = this.fitDistance(), k = this.fit ? fit / this.fit : 1;
+    this.fit = fit;
+    if (Math.abs(k - 1) > 1e-4) {
+      this.camera.position.multiplyScalar(k);
+      this.camAnim?.from.multiplyScalar(k);
+      this.camAnim?.to.multiplyScalar(k);
+    }
     this.controls.maxDistance = Math.max(CUBE_SIZE * 5, this.fitDistance() * 1.4);
     this.showLabel();
   }
@@ -555,17 +571,46 @@ class Game {
       document.querySelectorAll('.heart')[this.hearts]?.classList.add('shake');
       this.setHint(this.hearts > 0 ? 'BLOCKED · ANOTHER PIECE IS IN THE WAY' : 'OUT OF HEARTS', true);
       if (this.hearts <= 0) {
-        this.over = true;
-        store.remove(this.saveKey());
-        if (this.rewardsKey()) this.setRewards(failLevel(this.rewards()));
-        this.doneTimer = window.setTimeout(() => this.showDone('OUT OF HEARTS', 'A little tangled', 'Take another look and try again.', 'TRY AGAIN',
-          () => this.loadLevel(this.level.number)), 800);
+        this.outOfHearts();
+        return;
       }
       this.save();
       return;
     }
     this.save();
     this.updateHUD();
+  }
+
+  /** The last heart is gone. Nothing is lost while an undo can still save the puzzle. */
+  private outOfHearts() {
+    const giveUp = () => {
+      store.remove(this.saveKey());
+      if (this.rewardsKey()) this.setRewards(failLevel(this.rewards()));
+    };
+    const again = () => this.loadLevel(this.level.number);
+    const move = this.history[this.history.length - 1];
+    const rescue = this.undosLeft > 0 && move.kind === 'hit' && move.id !== undefined;
+    if (rescue) {
+      // If the app is closed on the card, the puzzle reopens with that undo already spent.
+      const marks = new Map(this.marks);
+      if (move.prev === undefined) marks.delete(move.id!);
+      else marks.set(move.id!, move.prev);
+      this.save({ hearts: move.hearts, undosLeft: this.undosLeft - 1, history: this.history.slice(0, -1), marks: [...marks] });
+    } else giveUp();
+    this.over = true;
+    this.updateHUD();
+    this.doneTimer = window.setTimeout(() => {
+      if (rescue) {
+        this.showDone('OUT OF HEARTS', 'A little tangled', `You still have ${this.undosLeft} undo${this.undosLeft === 1 ? '' : 's'}. Take that move back, or start the puzzle again.`,
+          'UNDO THAT MOVE', () => {
+            $('done').hidden = true;
+            this.over = false;
+            this.undo();
+            $<HTMLButtonElement>('hintBtn').disabled = $('hintBtn').classList.contains('cooling');
+            this.canvas.focus({ preventScroll: true });
+          }, undefined, { label: 'TRY AGAIN', action: () => { giveUp(); again(); } });
+      } else this.showDone('OUT OF HEARTS', 'A little tangled', 'Take another look and try again.', 'TRY AGAIN', again);
+    }, 800);
   }
 
   /** Fade the pieces whose mark still applies; clear the rest. */
@@ -1157,7 +1202,7 @@ class Game {
     }
   }
 
-  private showDone(eyebrow: string, title: string, text: string, btn: string, action: () => void, win?: { tier: Tier; result?: LevelResult | null }) {
+  private showDone(eyebrow: string, title: string, text: string, btn: string, action: () => void, win?: { tier: Tier; result?: LevelResult | null }, alt?: { label: string; action: () => void }) {
     $('doneEyebrow').textContent = eyebrow;
     $('doneTitle').textContent = title;
     $('doneText').textContent = text;
@@ -1168,6 +1213,10 @@ class Game {
     const b = $('doneBtn');
     b.textContent = btn;
     b.onclick = action;
+    const other = $<HTMLButtonElement>('doneAlt');
+    other.hidden = !alt;
+    other.textContent = alt?.label ?? '';
+    other.onclick = () => { if (alt) alt.action(); };
     $('done').hidden = false;
     b.focus({ preventScroll: true });
   }

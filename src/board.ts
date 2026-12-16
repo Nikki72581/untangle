@@ -8,8 +8,8 @@ export type MaterialId = 'paper' | 'garden' | 'wood' | 'stone' | 'frost' | 'icin
 
 // Matches Sandfall's paper tones (frame / line / yard dot) in each theme.
 const PALETTE = {
-  light: { face: '#fffdf9', line: '#dccfbb', dot: '#d9ccb8', shadow: '78,52,26' },
-  dark: { face: '#5e564c', line: '#72695e', dot: '#81776b', shadow: '0,0,0' },
+  light: { face: '#e8efec', line: '#b9c9c5', dot: '#b4c5c0', shadow: '78,52,26' },
+  dark: { face: '#344d53', line: '#526b70', dot: '#6d8588', shadow: '0,0,0' },
 };
 
 const SURFACES = {
@@ -155,7 +155,7 @@ function shadowTexture(color: string, strength: number) {
  * `shadow` is in world units, for a cube that appears `size` wide.
  */
 export function buildCube(N: number, size: number, theme: Theme, grid: boolean, material: MaterialId = 'paper') {
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0 });
   const core = new THREE.Mesh(new RoundedBoxGeometry(N, N, N, 4, 0.18), mat);
 
   const shadowMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
@@ -185,7 +185,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
     mat.toneMapped = !(surface === 'paper' && t === 'light');
     mat.emissiveMap = mat.toneMapped ? null : mat.map;
     mat.emissive.set(mat.toneMapped ? '#000000' : '#585550');
-    mat.roughness = surface === 'paper' ? 0.95 : SURFACES[surface].roughness;
+    mat.roughness = surface === 'paper' ? 0.72 : SURFACES[surface].roughness;
     mat.needsUpdate = true;
     shadowMat.map?.dispose();
     shadowMat.map = shadowTexture(PALETTE[t].shadow, t === 'light' ? 0.5 : 0.75);
