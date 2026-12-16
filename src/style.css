@@ -721,3 +721,24 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   min-height: 44px; padding: 0 16px; border: none; border-radius: 999px; cursor: pointer;
   background: var(--ink); color: var(--paper);
 }
+
+/* Cozy Hill Modernization v1: identical interface foundation across looks.
+   Preserve theme art, responsive sizes, puzzle state, and interaction targets. */
+@font-face{font-family:"Cozy Manrope";src:url("./fonts/ManropeVariable.ttf") format("truetype");font-weight:200 800;font-style:normal;font-display:swap}
+:root{--ch-action:#285b53;--ch-on-action:#fffdf7}
+:root[data-theme='dark']{--ch-action:#b8ddce;--ch-on-action:#142c35}
+body{font-family:"Cozy Manrope",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.card{background:var(--scene-art,none),radial-gradient(ellipse at 50% 0%,var(--sheen),transparent 60%),linear-gradient(160deg,var(--scene-top,var(--paper)),var(--scene-bottom,var(--paper-2)))}
+h1,.menu-title{font-weight:650;letter-spacing:-.035em;margin-right:0}
+.menu-title{font-size:32px}
+:root :is(.sub,.menu-tag,.hint,.setting-note,.mode-description,.done-text,.confirm-text){font-weight:450;letter-spacing:0}
+:root :is(.menu-eyebrow,.setting-group,.setting-label,.look-label strong,.palette-name){font-weight:600;letter-spacing:0;text-transform:none}
+:root :is(.menu-btn,.tool,.done-card button){border-radius:12px;font-weight:550;letter-spacing:0}
+:root :is(.menu-btn.primary,.done-card button,.seg button.on){background:var(--ch-action);border-color:var(--ch-action);color:var(--ch-on-action);font-weight:650}
+.menu-btn.primary small{color:var(--ch-on-action);opacity:1}
+.menu-btn small,.stat-grid span{font-weight:450;letter-spacing:0}
+.seg button{font-weight:500;letter-spacing:0}
+:root :is(.done-card h2,.stat-grid strong){font-weight:650;letter-spacing:-.03em}
+:root :is(button,a,select):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:root[data-look='classic']{--paper:#f1f5f2;--paper-2:#e1e9e8;--ink:#20343c;--muted:#455e66;--line:#b7c9c9;--bar:#c7d6d5;--frame:#f8faf7;--btn-line:#9eb5b6;--accent:#27695f;--scene-top:#f1f5f2;--scene-bottom:#e1e9e8;--veil:rgba(241,245,242,.97);--backdrop:radial-gradient(ellipse at 50% 25%,#a6c0c0,#4c6976)}
+:root[data-theme='dark'][data-look='classic']{--paper:#142c35;--paper-2:#101d29;--ink:#f3eee5;--muted:#bdcfd0;--line:#3c5963;--bar:#35505a;--frame:#223d49;--btn-line:#53717a;--accent:#b8ddce;--scene-top:#203b49;--scene-bottom:#101d29;--veil:rgba(20,44,53,.97);--backdrop:radial-gradient(ellipse at 50% 32%,#223e49,#09151f 75%)}
