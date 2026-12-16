@@ -52,3 +52,12 @@ test('messages', () => {
   assert.match(rewardMessage(finishLevel({ ...EMPTY_REWARDS, streak: 2 }, 3, true)), /3 in a row.*\+1 undo/);
   assert.match(rewardMessage(finishLevel(EMPTY_REWARDS, 2, false)), /no blocked taps/);
 });
+
+test('a hint keeps a level from being perfect, and the card says so kindly', () => {
+  const before = { ...EMPTY_REWARDS, bonusHearts: 1, streak: 2, bestStreak: 2 };
+  const res = finishLevel(before, 4, false);
+  assert.equal(res.perfect, false);
+  assert.equal(res.next.streak, 0);
+  assert.equal(res.next.bonusHearts, 1); // what was banked is kept
+  assert.match(rewardMessage(res, true), /a little help/);
+});
