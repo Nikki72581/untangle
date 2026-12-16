@@ -104,7 +104,6 @@
           </label>
           <div class="menu-buttons">
             <button class="menu-btn primary" id="mContinue"><span id="mContinueLabel">Continue</span><small id="mContinueSub"></small></button>
-            <button class="menu-btn" id="mRestart">Restart level</button>
             <button class="menu-btn" id="mStats">My progress</button>
             <button class="menu-btn" id="mHelp">How to play</button>
             <button class="menu-btn" id="mSettings">Settings</button>
@@ -113,7 +112,10 @@
               <!-- Shown only when the game can be installed and isn't already -->
               <button class="menu-btn small" id="installBtn" hidden>Install app</button>
             </div>
-            <button class="menu-btn quiet" id="mNew">New game</button>
+            <div class="menu-row menu-reset">
+              <button class="menu-btn quiet" id="mRestart">Restart level</button>
+              <button class="menu-btn quiet" id="mNew">New game</button>
+            </div>
           </div>
         </div>
 
@@ -246,8 +248,8 @@
           <h3 class="confirm-title" id="confirmTitle">Start over from level 1?</h3>
           <p class="confirm-text" id="confirmText">Your progress will be reset.</p>
           <div class="menu-buttons">
-            <button class="menu-btn primary" id="confirmYes">Yes</button>
-            <button class="menu-btn" data-back>Cancel</button>
+            <button class="menu-btn primary" data-back>Cancel</button>
+            <button class="menu-btn" id="confirmYes">Yes</button>
           </div>
         </div>
       </section>

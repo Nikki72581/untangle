@@ -777,3 +777,5 @@ h1,.menu-title{font-weight:650;letter-spacing:-.035em;margin-right:0}
 .reset-view { right: 16px; }
 #scene { border-radius: 0; -webkit-mask-image: linear-gradient(transparent, #000 18px calc(100% - 24px), transparent); mask-image: linear-gradient(transparent, #000 18px calc(100% - 24px), transparent); }
 #scene:focus-visible { box-shadow: none; outline: 2px solid var(--btn-line); outline-offset: -4px; }
+/* Restart and New game share the last row, which keeps its height when they're hidden, so nothing above it moves. */
+.menu-reset { min-height: 44px; }
