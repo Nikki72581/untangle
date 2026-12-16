@@ -9,7 +9,7 @@ import { setupPwa } from './pwa';
 import { setupAnalytics } from './analytics';
 import { MATCH_THEME, PALETTES, arrowColor, paletteById } from './palettes';
 import { ArrowDef, Level, findBlocker, generateLevel, generateDailyLevel, generatePracticeLevel, occupancy } from './level';
-import { completedDates, dailyDate, dailyStats, dailyToOpen } from './daily';
+import { completedDates, dailyDate, dayName, nextDailyTime, dailyStats, dailyToOpen } from './daily';
 import type { Difficulty } from './level';
 import { Feedback } from './feedback';
 import { DEFAULT_ZOOM, refit } from './fit';
@@ -63,6 +63,8 @@ interface Save {
   removed: number[];
   hearts: number;
   undosLeft: number;
+  /** 2 once the level came from the gentler climb. Missing in older saves. */
+  set?: number;
   /** Hearts and undos this level started with, including bonuses. Missing in older saves. */
   maxHearts?: number;
   maxUndos?: number;
@@ -319,13 +321,22 @@ class Game {
     this.openMenu();
   }
 
+  /** This level is the version from before the gentler climb (see level.ts), because it was already under way. */
+  private before = false;
+  private begunBefore(n: number) {
+    if (this.mode !== 'challenge' && this.mode !== 'zen') return false;
+    const s = store.get<Partial<Save>>(this.saveKey());
+    return !!s && s.set === undefined && s.level === n && (!!s.removed?.length || !!s.history?.length || (s.undosLeft ?? MAX_UNDOS) < (s.maxUndos ?? MAX_UNDOS));
+  }
+
   private loadLevel(n: number, restore = false) {
     this.hideGuide();
     clearTimeout(this.doneTimer);
     clearTimeout(this.hintCooldown);
-    $('hintBtn').classList.remove('cooling');
+    this.restHint(false);
     $<HTMLButtonElement>('hintBtn').disabled = false;
-    this.level = this.mode === 'daily' ? generateDailyLevel(this.dailyDay) : this.mode === 'practice' ? generatePracticeLevel(n, this.practiceTier) : generateLevel(n);
+    this.before = restore && this.begunBefore(n);
+    this.level = this.mode === 'daily' ? generateDailyLevel(this.dailyDay) : this.mode === 'practice' ? generatePracticeLevel(n, this.practiceTier) : generateLevel(n, this.before);
     if (this.mode !== 'daily') store.write(this.levelKey(), String(n));
     if (!restore) store.remove(this.saveKey());
 
@@ -394,7 +405,7 @@ class Game {
     const c = this.camera.position;
     const u = this.camera.up;
     store.set(this.saveKey(), {
-      v: SAVE_VERSION, level: this.level.number, count: this.level.arrows.length,
+      v: SAVE_VERSION, ...(this.before ? {} : { set: 2 }), level: this.level.number, count: this.level.arrows.length,
       removed: [...this.removed], hearts: this.hearts, undosLeft: this.undosLeft,
       maxHearts: this.maxHearts, maxUndos: this.maxUndos, clean: this.clean,
       marks: [...this.marks], history: this.history, cam: [c.x, c.y, c.z], up: [u.x, u.y, u.z], fit: this.fitDistance(), at: Date.now(), ...then,
@@ -529,7 +540,7 @@ class Game {
           const stats = dailyStats([...this.completed]);
           const day = this.dailyDay;
           this.doneTimer = window.setTimeout(() => this.showDone('DAILY · COMPLETE', 'A moment of calm',
-            `${day} · ${stats.current} day streak. A new puzzle arrives at midnight UTC.`, 'BACK TO MENU',
+            `${dayName(day)} · ${stats.current} day streak. The next puzzle arrives at ${nextDailyTime()}.`, 'BACK TO MENU',
             () => { this.loadModeProgress(); this.openMenu(); }, { tier }), cardDelay);
         } else {
           store.write(this.levelKey(), String(this.level.number + 1));
@@ -606,7 +617,7 @@ class Game {
             $('done').hidden = true;
             this.over = false;
             this.undo();
-            $<HTMLButtonElement>('hintBtn').disabled = $('hintBtn').classList.contains('cooling');
+            $<HTMLButtonElement>('hintBtn').disabled = false;
             this.canvas.focus({ preventScroll: true });
           }, undefined, { label: 'TRY AGAIN', action: () => { giveUp(); again(); } });
       } else this.showDone('OUT OF HEARTS', 'A little tangled', 'Take another look and try again.', 'TRY AGAIN', again);
@@ -638,18 +649,20 @@ class Game {
     this.save();
   }
 
+  /** While the hint button rests it says so. `disabled` would drop the keyboard focus. */
+  private restHint(on: boolean) {
+    $('hintBtn').classList.toggle('cooling', on);
+    $('hintBtn').setAttribute('aria-disabled', String(on));
+  }
+
   /** Pulse an arrow that can leave right now, and turn the cube towards it. */
   private hint() {
     const btn = $<HTMLButtonElement>('hintBtn');
-    if (!this.canPlay() || btn.disabled || !this.pointToFreeArrow()) return;
+    if (!this.canPlay() || btn.disabled || btn.classList.contains('cooling') || !this.pointToFreeArrow()) return;
     this.feedback.play('hint', this.reducedMotion.matches);
     // Short cooldown, like Sandfall's hint button.
-    btn.disabled = true;
-    btn.classList.add('cooling');
-    this.hintCooldown = window.setTimeout(() => {
-      btn.classList.remove('cooling');
-      btn.disabled = this.over;
-    }, 2500);
+    this.restHint(true);
+    this.hintCooldown = window.setTimeout(() => this.restHint(false), 2500);
   }
 
   private pointToFreeArrow() {
@@ -885,14 +898,14 @@ class Game {
     $<HTMLButtonElement>('guideStart').disabled = complete;
     if (complete) {
       $('mContinueLabel').textContent = 'COMPLETED';
-      $('mContinueSub').textContent = 'A new puzzle at midnight UTC';
+      $('mContinueSub').textContent = `Next puzzle at ${nextDailyTime()}`;
     }
     document.querySelectorAll<HTMLButtonElement>('#modePicker button').forEach((b) => {
       const active = b.dataset.mode === this.mode;
       b.classList.toggle('on', active);
       b.setAttribute('aria-pressed', String(active));
     });
-    $('modeDescription').textContent = late ? `${this.dailyDay} · Yesterday's puzzle is still open. It counts for its own day.` : daily ? `${this.dailyDay} · One shared puzzle a day (UTC).` : practice ? 'Choose a difficulty. Each tier saves separately and banks its own bonus hearts.' : this.mode === 'zen' ? 'No lives to lose. No limits on undo.' : 'Three hearts and three undos per level. A level with no blocked taps earns a bonus heart.';
+    $('modeDescription').textContent = late ? `${dayName(this.dailyDay)} · Yesterday's puzzle is still open. It counts for its own day.` : daily ? `${dayName(this.dailyDay)} · One shared puzzle a day. The next one arrives at ${nextDailyTime()}.` : practice ? 'Choose a difficulty. Each tier saves separately and banks its own bonus hearts.' : this.mode === 'zen' ? 'No lives to lose. No limits on undo.' : 'Three hearts and three undos per level. A level with no blocked taps earns a bonus heart.';
     $('menu').hidden = false;
     this.showPane('menuMain');
   }
@@ -950,7 +963,7 @@ class Game {
       const cell = document.createElement('span');
       cell.className = 'calendar-day' + (day.complete ? ' complete' : '') + (day.today ? ' today' : '');
       cell.textContent = day.date.slice(8);
-      cell.title = `${day.date} · ${day.complete ? 'Completed' : 'Not completed'}`;
+      cell.title = `${dayName(day.date)} · ${day.complete ? 'Completed' : 'Not completed'}`;
       cell.setAttribute('aria-label', cell.title + (day.today ? ' · Today' : ''));
       cell.setAttribute('role', 'listitem');
       calendar.append(cell);
@@ -1185,7 +1198,7 @@ class Game {
 
   /** e.g. "LEVEL 7 · HARD" */
   private levelLabel() {
-    if (this.mode === 'daily') return `DAILY · ${this.dailyDay}`;
+    if (this.mode === 'daily') return `DAILY · ${dayName(this.dailyDay, true).toUpperCase()}`;
     if (this.mode === 'practice') return `PRACTICE ${this.level.number} · ${this.practiceTier.toUpperCase()}`;
     return `${this.mode === 'zen' ? 'ZEN · ' : ''}LEVEL ${this.level.number} · ${this.level.difficulty.toUpperCase()}`;
   }

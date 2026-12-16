@@ -66,9 +66,30 @@ const TIERS: Tier[] = [
 ];
 
 /**
- * Which tier a level uses. Level 1 is a small tutorial and level 2 is always
- * easy. After that the tier trends upwards but each level rolls a bit up or
- * down, so a hard level can be followed by a breather.
+ * Pieces in levels 2 to 5: a short walk up from the tiny first level.
+ */
+const FIRST_LEVELS: Record<number, number> = { 2: 14, 3: 20, 4: 28, 5: 36 };
+/** Levels before this one climb gently. From here on, tiers are rolled as they always were. */
+export const CLIMB_ENDS = 30;
+
+/**
+ * How many pieces a level on the way up has. The trend grows by about 7% a
+ * level, from 36 pieces at level 5 to about 200 at level 29. Some levels sit
+ * below it as breathers; none sits above it, so there are no sudden spikes.
+ */
+export function climbTarget(number: number): number {
+  if (FIRST_LEVELS[number]) return FIRST_LEVELS[number];
+  const rng = mulberry32(number * 104729 + 7);
+  const trend = 36 * (200 / 36) ** ((number - 5) / (CLIMB_ENDS - 1 - 5));
+  const roll = rng();
+  const ease = roll < 0.2 ? 0.6 : roll < 0.45 ? 0.78 : 0.94 + rng() * 0.06;
+  return Math.max(28, Math.round(trend * ease));
+}
+
+/**
+ * Which tier a level uses from CLIMB_ENDS on: Extreme, with Hard and Expert as
+ * breathers. Before that it's only for puzzles begun before the gentler climb,
+ * which are finished as they were.
  */
 export function tierIndex(number: number): number {
   if (number <= 2) return 0;
@@ -181,22 +202,28 @@ function build(N: number, rng: () => number, o: BuildOptions): ArrowDef[] {
   return arrows;
 }
 
-export function generateLevel(number: number): Level {
+/**
+ * A numbered level. `before` builds the version from before the gentler climb
+ * (December 2026), so a puzzle that was under way then can still be finished.
+ */
+export function generateLevel(number: number, before = false): Level {
   // Level 1: a small, gentle introduction on a 3×3×3 cube.
   if (number <= 1) {
     const arrows = build(3, mulberry32(number * 7919 + 13), { maxArrows: Infinity, fill: 0.53, minLen: 2, maxLen: 6, tries: 1 });
     return { number, N: 3, arrows, difficulty: 'easy' };
   }
 
-  const tier = TIERS[tierIndex(number)];
+  const climbing = number < CLIMB_ENDS && !before;
   const rng = mulberry32(number * 7919 + 13);
-  const target = Math.round(tier.arrows[0] + rng() * (tier.arrows[1] - tier.arrows[0]));
+  const climb = climbing ? climbTarget(number) : 0;
+  const tier = climbing ? TIERS.find((t) => climb < t.arrows[1])! : TIERS[tierIndex(number)];
+  const target = climb || Math.round(tier.arrows[0] + rng() * (tier.arrows[1] - tier.arrows[0]));
   // Size the cube so the target number of arrows fills it to about `fill`.
   const avgLen = ((tier.minLen + tier.maxLen) / 2) * 0.85;
-  let N = Math.max(4, Math.round(Math.sqrt((target * avgLen) / (tier.fill * 6))));
+  let N = Math.max(climbing ? 3 : 4, Math.round(Math.sqrt((target * avgLen) / (tier.fill * 6))));
 
   for (;;) {
-    const arrows = build(N, rng, { maxArrows: target, fill: 0.95, minLen: tier.minLen, maxLen: tier.maxLen, tries: tier.tries });
+    const arrows = build(N, rng, { maxArrows: target, fill: 0.95, minLen: tier.minLen, maxLen: tier.maxLen, tries: tier.tries, stableShuffle: climbing });
     // Crowded cubes can stall before reaching the target; give them more room.
     if (arrows.length >= target * 0.95 || N >= 24) return { number, N, arrows, difficulty: tier.label };
     N++;
