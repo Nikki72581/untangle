@@ -74,6 +74,8 @@ interface Save {
   maxUndos?: number;
   /** No blocked tap yet this level. Missing in older saves. */
   clean?: boolean;
+  /** A hint was used this attempt. Missing in older saves. */
+  hinted?: boolean;
   /** Blocked pieces as [piece, blocker] pairs. Missing in older saves. */
   marks?: [number, number][];
   history: Move[];
@@ -130,6 +132,8 @@ class Game {
   private maxUndos = MAX_UNDOS;
   /** True until the player makes a blocked tap this level (undo does not wash it out). */
   private clean = true;
+  /** A hint was used on this attempt, so it can't be perfect. Restarting clears it, as in the other games. */
+  private hinted = false;
   /** Piece id → the piece that blocked it. A repeat tap against the same blocker costs nothing. */
   private marks: Marks = new Map();
   private history: Move[] = [];
@@ -368,6 +372,7 @@ class Game {
     this.hearts = this.maxHearts;
     this.undosLeft = this.maxUndos;
     this.clean = true;
+    this.hinted = false;
     this.over = false;
 
     const { N, arrows } = this.level;
@@ -411,7 +416,7 @@ class Game {
     store.set(this.saveKey(), {
       v: SAVE_VERSION, ...(this.before ? {} : { set: 2 }), level: this.level.number, count: this.level.arrows.length,
       removed: [...this.removed], hearts: this.hearts, undosLeft: this.undosLeft,
-      maxHearts: this.maxHearts, maxUndos: this.maxUndos, clean: this.clean,
+      maxHearts: this.maxHearts, maxUndos: this.maxUndos, clean: this.clean, hinted: this.hinted,
       marks: [...this.marks], history: this.history, cam: [c.x, c.y, c.z], up: [u.x, u.y, u.z], fit: this.fitDistance(), at: Date.now(), ...then,
     } satisfies Save);
   }
@@ -452,6 +457,7 @@ class Game {
     this.undosLeft = s.undosLeft;
     this.history = s.history;
     this.clean = s.clean ?? !s.history.some((move) => move.kind === 'hit');
+    this.hinted = s.hinted === true;
     this.marks = parseMarks(s.marks, s.count) ?? new Map();
     this.showMarks();
     const cam = new THREE.Vector3(...s.cam);
@@ -527,7 +533,7 @@ class Game {
       this.showMarks();
       const finished = this.removed.size === this.level.arrows.length;
       // Rewards are settled now so the final tap's sound and buzz can match the celebration.
-      const result = finished && this.mode !== 'daily' && this.rewardsKey() ? finishLevel(this.rewards(), this.hearts, this.clean) : null;
+      const result = finished && this.mode !== 'daily' && this.rewardsKey() ? finishLevel(this.rewards(), this.hearts, this.clean && !this.hinted) : null;
       const tier = celebrationTier(!!result?.perfect, result?.next.streak ?? 0);
       this.feedback.play(finished ? (tier === 'calm' ? 'complete' : tier) : 'clear', this.reducedMotion.matches);
       this.advanceGuide();
@@ -553,7 +559,7 @@ class Game {
           let eyebrow = this.mode === 'zen' ? 'ZEN · COMPLETE' : `${this.level.difficulty.toUpperCase()} · COMPLETE`;
           if (result) {
             this.setRewards(result.next);
-            text += ' ' + rewardMessage(result);
+            text += ' ' + rewardMessage(result, this.hinted && this.clean);
             if (result.perfect) eyebrow = `PERFECT · ${eyebrow}`;
           }
           this.doneTimer = window.setTimeout(() => this.showDone(eyebrow, `Level ${this.level.number}`,
@@ -664,6 +670,8 @@ class Game {
     const btn = $<HTMLButtonElement>('hintBtn');
     if (!this.canPlay() || btn.disabled || btn.classList.contains('cooling') || !this.pointToFreeArrow()) return;
     this.feedback.play('hint', this.reducedMotion.matches);
+    this.hinted = true;
+    this.save();
     // Short cooldown, like Sandfall's hint button.
     this.restHint(true);
     this.hintCooldown = window.setTimeout(() => this.restHint(false), 2500);
@@ -885,7 +893,7 @@ class Game {
       // A new day's puzzle, unless yesterday's is still being played.
       if (this.dailyToOpen() !== this.dailyDay || this.dailyComplete() !== was) this.loadModeProgress();
     }
-    const started = this.history.length > 0 || this.undosLeft < this.maxUndos;
+    const started = this.history.length > 0 || this.hinted || this.undosLeft < this.maxUndos;
     const pct = Math.round((this.removed.size / this.level.arrows.length) * 100);
     $('mContinueLabel').textContent = started ? 'CONTINUE' : 'PLAY';
     $('mContinueSub').textContent = started ? `${this.levelLabel()} · ${pct}%` : this.levelLabel();
@@ -910,7 +918,7 @@ class Game {
       b.classList.toggle('on', active);
       b.setAttribute('aria-pressed', String(active));
     });
-    $('modeDescription').textContent = late ? `${dayName(this.dailyDay)} · Yesterday's puzzle is still open. It counts for its own day.` : daily ? `${dayName(this.dailyDay)} · One shared puzzle a day. The next one arrives at ${nextDailyTime()}.` : practice ? 'Choose a difficulty. Each tier saves separately and banks its own bonus hearts.' : this.mode === 'zen' ? 'No lives to lose. No limits on undo.' : 'Three hearts and three undos per level. A level with no blocked taps earns a bonus heart.';
+    $('modeDescription').textContent = late ? `${dayName(this.dailyDay)} · Yesterday's puzzle is still open. It counts for its own day.` : daily ? `${dayName(this.dailyDay)} · One shared puzzle a day. The next one arrives at ${nextDailyTime()}.` : practice ? 'Choose a difficulty. Each tier saves separately and banks its own bonus hearts.' : this.mode === 'zen' ? 'No lives to lose. No limits on undo.' : 'Three hearts and three undos per level. No blocked taps and no hints earns a bonus heart.';
     $('menu').hidden = false;
     this.showPane('menuMain');
   }

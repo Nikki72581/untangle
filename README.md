@@ -33,7 +33,7 @@ The cube's grid grows with the arrow count while the cube stays the same size on
 
 - **Drag** to turn the cube, scroll or pinch to zoom. The reset view button restores the initial camera angle and fits the whole cube.
 - **Tap an arrow** (anywhere on its squares) to slide it off. If another arrow blocks its path, Challenge mode costs a heart (3 per level); Zen has no penalty.
-- **Perfect levels:** clear a Challenge or Practice level with no blocked taps to earn a bonus heart for the next level. Unused bonus hearts carry over (up to two, so five hearts max) and are spent first. Every three perfect levels in a row also adds one undo for the next level. Running out of hearts empties the bonus.
+- **Perfect levels:** clear a Challenge or Practice level with no blocked taps and no hints to earn a bonus heart for the next level. Unused bonus hearts carry over (up to two, so five hearts max) and are spent first. Every three perfect levels in a row also adds one undo for the next level. Running out of hearts empties the bonus.
 - **Undo** takes back your last move (3 per level in Challenge, unlimited successful moves in Zen).
 - **Hint** (light bulb) turns the cube to an arrow that can leave right now.
 - **Keyboard:** Tab to the cube, then the arrow keys turn it, N and P move between the pieces facing you, Enter slides one off. H is a hint, Cmd/Ctrl+Z undoes, Esc opens the menu.
