@@ -28,6 +28,10 @@ const SAVE_KEY = 'untangle.save';
 const PALETTE_KEY = 'untangle.palette';
 const GRID_KEY = 'untangle.grid';
 const SAVE_VERSION = 1;
+/** The board runs to the card's edges, past its side padding, but the cube is fitted inside it. */
+const SIDE_PADDING = 14;
+/** Messages read as ordinary writing, not capitals. */
+const sentence = (text: string) => text.toLowerCase().replace(/(^|· )([a-z])/g, (_, before, letter) => before + letter.toUpperCase());
 const MODE_KEY = 'untangle.mode';
 const GUIDE_KEY = 'untangle.guideSeen';
 const ZEN_LEVEL_KEY = 'untangle.zen.level';
@@ -465,7 +469,7 @@ class Game {
 
   private fitDistance() {
     const { clientWidth: w, clientHeight: h } = $('stage');
-    const aspect = w && h ? w / h : 0.75;
+    const aspect = w && h ? (w - 2 * SIDE_PADDING) / h : 0.75;
     // Fit the cube's bounding sphere into the narrower camera field of view.
     const vertical = THREE.MathUtils.degToRad(this.camera.fov / 2);
     const halfAngle = Math.min(vertical, Math.atan(Math.tan(vertical) * aspect));
@@ -1020,6 +1024,7 @@ class Game {
 
     document.querySelectorAll<HTMLElement>('#segTheme button').forEach((b) =>
       b.addEventListener('click', () => this.setThemePref(b.dataset.v as ThemePref)));
+    $('soundBtn').addEventListener('click', () => this.setSound(!this.feedback.sound));
     $('themeBtn').addEventListener('click', () => this.setThemePref(this.theme() === 'dark' ? 'light' : 'dark'));
 
     document.querySelectorAll<HTMLElement>('#segGrid button').forEach((b) =>
@@ -1041,7 +1046,7 @@ class Game {
       }));
 
     for (const [id, handler] of [
-      ['segSound', (on: boolean) => { this.feedback.setSound(on); store.write(SOUND_KEY, on ? 'on' : 'off'); if (on) this.feedback.play('hint', true); }],
+      ['segSound', (on: boolean) => this.setSound(on)],
       // Turning haptics on gives a sample tap, like the sound preview.
       ['segHaptics', (on: boolean) => { this.feedback.setHaptics(on); store.write(HAPTICS_KEY, on ? 'on' : 'off'); if (on && !this.reducedMotion.matches) this.feedback.buzz('clear'); }],
       ['segEffects', (on: boolean) => { this.showEffects = on; store.write(EFFECTS_KEY, on ? 'on' : 'off'); this.applyTheme(); }],
@@ -1119,8 +1124,17 @@ class Game {
     this.updateSettings();
   }
 
-  /** Reflect the theme, grid and colour choices in the Settings pane. */
+  private setSound(on: boolean) {
+    this.feedback.setSound(on);
+    store.write(SOUND_KEY, on ? 'on' : 'off');
+    if (on) this.feedback.play('hint', true);
+    this.updateSettings();
+  }
+
+  /** Reflect the theme, grid and colour choices in the Settings pane, and the sound button. */
   private updateSettings() {
+    $('soundBtn').classList.toggle('muted', !this.feedback.sound);
+    $('soundBtn').setAttribute('aria-label', this.feedback.sound ? 'Turn sound off' : 'Turn sound on');
     for (const [id, on] of [['segSound', this.feedback.sound], ['segHaptics', this.feedback.haptics], ['segEffects', this.showEffects]] as const) {
       document.querySelectorAll<HTMLButtonElement>(`#${id} button`).forEach(b => {
         const selected = (b.dataset.v === 'on') === on;
@@ -1206,7 +1220,7 @@ class Game {
   private hintTimer = 0;
   private setHint(text: string, flash = false) {
     const h = $('hint');
-    h.textContent = text;
+    h.textContent = sentence(text);
     h.classList.toggle('flash', flash);
     clearTimeout(this.hintTimer);
     if (flash && !this.over) {
