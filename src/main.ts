@@ -11,6 +11,7 @@ import { MATCH_THEME, PALETTES, arrowColor, paletteById } from './palettes';
 import { ArrowDef, Level, findBlocker, generateLevel, generateDailyLevel, generatePracticeLevel, occupancy } from './level';
 import { completedDates, dailyDate, dayName, nextDailyTime, dailyStats, dailyToOpen } from './daily';
 import type { Difficulty } from './level';
+import * as syncRules from './sync-rules';
 import { Feedback } from './feedback';
 import { DEFAULT_ZOOM, refit } from './fit';
 import { Effects } from './effects';
@@ -308,6 +309,20 @@ class Game {
     }
     const savedLevel = Number(store.read(this.levelKey()));
     this.loadLevel(Number.isSafeInteger(savedLevel) && savedLevel > 0 ? savedLevel : 1, true);
+  }
+
+  /** On the menu, with nothing being played: progress from another device can come in (account.js). */
+  idle() { return !$('menu').hidden && !this.over && $('menuConfirm').hidden; }
+  /** Read the progress again after it changed, staying on the same menu screen. */
+  reloadProgress() {
+    const pane = [...document.querySelectorAll<HTMLElement>('#menu .menu-pane')].find((p) => !p.hidden), move = this.moveFocus;
+    this.moveFocus = false;
+    this.completed.clear();
+    this.refreshCompletions();
+    this.loadModeProgress();
+    this.openMenu();
+    if (pane && pane.id !== 'menuMain') this.showPane(pane.id);
+    this.moveFocus = move;
   }
 
   private switchMode(mode: PlayMode) {
@@ -1348,6 +1363,8 @@ class Game {
 
 const game = new Game();
 setupPwa();
+// For account.js, which runs after this file.
+Object.assign(window, { COZY_SYNC: { game: 'untangle', rules: syncRules, idle: () => game.idle(), reload: () => game.reloadProgress() } });
 setupAnalytics();
 // Handy for poking at the game from the browser console during development.
 if (import.meta.env.DEV) Object.assign(window, { game });
