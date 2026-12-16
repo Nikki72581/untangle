@@ -12,10 +12,10 @@
  * cache them up front, so the very first launch after installing works
  * offline too. Bump VERSION only to force a clean cache.
  */
-const VERSION = 'v1';
+const VERSION = 'v3';
 const CACHE = `untangle-${VERSION}`;
 const CORE = [
-  '/', '/manifest.webmanifest', '/favicon.svg', '/move-home.js?v=1',
+  '/', '/fonts/ManropeVariable.ttf', '/manifest.webmanifest', '/favicon.svg', '/move-home.js?v=1',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon.svg',
   '/icons/games/sandfall.svg', '/icons/games/pour.svg', '/icons/games/kindred.svg', '/icons/games/spheresweeper.svg',
 ];
