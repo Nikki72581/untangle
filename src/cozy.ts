@@ -6,7 +6,7 @@
  */
 interface CozyBridge {
   gate(level: number, mode: string, tier?: string): boolean;
-  levelDone(level: number, opts?: { mode?: string }): void;
+  levelDone(level: number, opts?: { mode?: string; tier?: string }): void;
 }
 const bridge = (): CozyBridge | undefined => (window as unknown as { Cozy?: CozyBridge }).Cozy;
 
@@ -16,5 +16,5 @@ export const cozyGate = (level: number, mode: string, tier?: string): boolean =>
   return !cozy || cozy.gate(level, mode, tier);
 };
 
-/** A level was finished (for the app's home screen progress). */
-export const cozyLevelDone = (level: number, mode: string): void => bridge()?.levelDone(level, { mode });
+/** A level or daily was finished (for the app's home screen progress and play counts). */
+export const cozyLevelDone = (level: number, mode: string, tier?: string): void => bridge()?.levelDone(level, { mode, tier });
