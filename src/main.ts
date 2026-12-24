@@ -527,6 +527,8 @@ class Game {
     }
     this.controls.maxDistance = Math.max(CUBE_SIZE * 5, this.fitDistance() * 1.4);
     this.showLabel();
+    // Resizing empties the canvas, so draw again at once or the cube would vanish for a frame.
+    this.renderer.render(this.scene, this.camera);
   }
 
   // ---------- gameplay ----------
