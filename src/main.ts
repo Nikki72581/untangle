@@ -564,6 +564,7 @@ class Game {
         const cardDelay = tier === 'calm' ? 1200 : tier === 'perfect' ? 1500 : 1800;
         if (this.mode === 'daily') {
           this.recordDailyCompletion();
+          cozyLevelDone(0, 'daily');
           const stats = dailyStats([...this.completed]);
           const day = this.dailyDay;
           this.doneTimer = window.setTimeout(() => this.showDone('DAILY · COMPLETE', 'A moment of calm',
@@ -571,7 +572,7 @@ class Game {
             () => { this.loadModeProgress(); this.openMenu(); }, { tier }), cardDelay);
         } else {
           store.write(this.levelKey(), String(this.level.number + 1));
-          cozyLevelDone(this.level.number, this.mode);
+          cozyLevelDone(this.level.number, this.mode, this.practiceTier);
           let text = `All ${this.level.arrows.length} pieces found their way out.`;
           let eyebrow = this.mode === 'zen' ? 'ZEN · COMPLETE' : `${this.level.difficulty.toUpperCase()} · COMPLETE`;
           if (result) {
