@@ -19,7 +19,6 @@ const PALETTE = {
 const SURFACES = {
   // Garden's painted moss only shows until the hedge picture has loaded.
   garden: { light: ['#628a4b', '#557c41', '#6b9354', '#86a96c'], dark: ['#32503a', '#2a4531', '#395a40', '#4b6d4e'], roughness: 0.96 },
-  wood: { light: ['#e3c8a6', '#b88f65', '#cba67e', '#f5dfbe'], dark: ['#69503b', '#493829', '#93714e', '#b09372'], roughness: 0.82 },
   stone: { light: ['#d5d5cf', '#a2a59d', '#bcc0b6', '#f4f2e9'], dark: ['#535b5c', '#333e40', '#78817f', '#a0aaa5'], roughness: 0.94 },
   frost: { light: ['#d7e9e8', '#a7c8cf', '#c3dfe0', '#f6ffff'], dark: ['#435c65', '#2d424c', '#69878e', '#a8c7c7'], roughness: 0.48 },
   // Neon: smoked glass. Near-black indigo in the dark so the tubes' light pools read; pale lilac glass in light mode.
@@ -27,7 +26,7 @@ const SURFACES = {
 };
 // Procedural, opaque surface textures. Garden also adds a separate leaf mesh.
 // A fixed seed makes changing settings or themes visually consistent.
-function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, id: Exclude<MaterialId, 'paper' | 'icing'>, N: number) {
+function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, id: Exclude<MaterialId, 'paper' | 'icing' | 'wood'>, N: number) {
   const [base, shade, mid, light] = SURFACES[id][theme];
   let seed = 0x9e3779b9;
   const rand = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
@@ -43,14 +42,6 @@ function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, i
       g.fillStyle = [shade, mid, light][Math.floor(rand() * 3)]; g.globalAlpha = 0.3;
       g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(0, -r * 0.8, r, 0); g.quadraticCurveTo(0, r * 0.8, -r, 0); g.fill();
       g.restore();
-    }
-  } else if (id === 'wood') {
-    for (let i = 0; i < 100; i++) {
-      const y = rand() * size, a = size * (0.004 + rand() * 0.018);
-      g.strokeStyle = rand() < 0.55 ? shade : light; g.globalAlpha = 0.2 + rand() * 0.15;
-      g.lineWidth = Math.max(0.8, rand() * size * 0.004);
-      g.beginPath(); g.moveTo(0, y);
-      g.bezierCurveTo(size * .25, y + a, size * .7, y - a, size, y + a * .4); g.stroke();
     }
   } else if (id === 'neon') {
     // A soft diagonal sheen across the glass, and nothing else: the light comes from the tubes.
@@ -93,7 +84,7 @@ function ruledPaper(c: HTMLCanvasElement, g: CanvasRenderingContext2D, N: number
   return c;
 }
 
-function faceTexture(N: number, theme: Theme, grid: boolean, material: Exclude<MaterialId, 'icing'>) {
+function faceTexture(N: number, theme: Theme, grid: boolean, material: Exclude<MaterialId, 'icing' | 'wood'>) {
   const p = PALETTE[theme];
   const cell = Math.max(24, Math.min(64, Math.floor(2048 / N)));
   const c = document.createElement('canvas');
@@ -150,40 +141,49 @@ function shadowTexture(color: string, strength: number) {
   return new THREE.CanvasTexture(c);
 }
 
-/** A crisper cube, folded like card, with each face's page laid flat so its rules run to the edge. */
-function foldedCard(N: number) {
-  const g: THREE.BufferGeometry = new RoundedBoxGeometry(N, N, N, 4, 0.09), p = g.getAttribute('position'), uv = g.getAttribute('uv') as THREE.BufferAttribute;
+/** A crisper cube, folded like card, with each face's page laid flat so its rules run to the edge.
+ * `vary` turns the picture over differently on each face, so one board looks like six. */
+function foldedCard(N: number, vary = false) {
+  const g: THREE.BufferGeometry = new RoundedBoxGeometry(N, N, N, 4, vary ? 0.13 : 0.09), p = g.getAttribute('position'), uv = g.getAttribute('uv') as THREE.BufferAttribute;
   const across: ((x: number, y: number, z: number) => [number, number])[] = [
     (_, y, z) => [-z, y], (_, y, z) => [z, y], (x, _, z) => [x, -z], (x, _, z) => [x, z], (x, y) => [x, y], (x, y) => [-x, y],
   ];
   for (const { start, count, materialIndex } of g.groups) for (let i = start; i < start + count; i++) {
     const [u, v] = across[materialIndex!](p.getX(i), p.getY(i), p.getZ(i));
-    uv.setXY(i, u / N + 0.5, v / N + 0.5);
+    const flip = vary ? materialIndex! : 0;
+    uv.setXY(i, (flip & 1 ? -u : u) / N + 0.5, (flip & 2 ? -v : v) / N + 0.5);
   }
   return g;
 }
 
-/** A cube of paper or icing: soft shadows under the arrows, over a surface with real relief.
- * `relief` is a picture in public/art that repeats `times` across each face. */
-const reliefs = new Map<string, THREE.Texture>();
+/** Pictures from public/art, each fetched once and kept: `times` is how often it repeats across a face. */
+const artwork = new Map<string, Promise<THREE.Texture>>();
+function loadArt(name: string, times: number, color = false) {
+  let art = artwork.get(name);
+  if (!art) {
+    art = new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}art/${name}.webp`).then(t => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+      t.repeat.setScalar(times);
+      if (color) t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    });
+    // Offline before it was ever fetched: go without, and try again next time.
+    art.catch(() => artwork.delete(name));
+    artwork.set(name, art);
+  }
+  return art;
+}
+
+/** A cube of paper, icing or wood: soft shadows under the arrows, over a surface with real relief. */
 function sheetSurface(cover: Cover, depth: { value: number }, relief: string, times: number, roughness: number, grooves = false) {
   const mat = new THREE.MeshStandardMaterial({ roughness, metalness: 0 });
   shadeSheet(mat, cover.uniforms, depth, grooves);
-  let gone = false;
-  mat.addEventListener('dispose', () => { gone = true; mat.map?.dispose(); });
-  const apply = (t: THREE.Texture) => {
-    if (gone) return;
+  mat.addEventListener('dispose', () => { mat.userData.gone = true; if (mat.map instanceof THREE.CanvasTexture) mat.map.dispose(); });
+  loadArt(relief, times).then(t => {
+    if (mat.userData.gone) return;
     mat.normalMap = t;
     mat.needsUpdate = true;
-  };
-  const ready = reliefs.get(relief);
-  if (ready) apply(ready);
-  else new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}art/${relief}.webp`).then(t => {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-    t.repeat.setScalar(times);
-    reliefs.set(relief, t);
-    apply(t);
-  }, () => { /* offline before the art was ever fetched: a smooth surface */ });
+  }, () => { /* a smooth surface */ });
   return mat;
 }
 
@@ -298,9 +298,34 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
       sheetDepth.value = t === 'light' ? 0.5 : 0.55;
       cover!.uniforms.uGrid.value = showGrid ? 0.3 : 0;
       sheet.needsUpdate = true;
+    } else if (surface === 'wood') {
+      if (!sheet || sheetOf !== 'wood') {
+        disposeFoliage();
+        cover = new Cover(N, SHEET_STROKES, 40);
+        sheet = sheetSurface(cover, sheetDepth, 'cabin/grain', 1.6, 0.6, true);
+        sheet.envMap = shopLight();
+        sheet.envMapIntensity = 0.22;
+        sheetOf = 'wood';
+        core.geometry = foldedCard(N, true);
+      }
+      // Honey maple by day, walnut by night. A plain wood color stands in until the board has loaded.
+      const board = sheet, wood = t === 'light' ? 'cabin/maple' : 'cabin/walnut';
+      board.userData.wood = wood;
+      board.map = null;
+      board.color.set(t === 'light' ? '#e3b172' : '#74482c');
+      loadArt(wood, 1, true).then(picture => {
+        if (board.userData.gone || board.userData.wood !== wood) return;
+        board.map = picture;
+        board.color.set('#ffffff');
+        board.needsUpdate = true;
+      }, () => { /* plain wood */ });
+      board.toneMapped = false;
+      sheetDepth.value = t === 'light' ? 0.55 : 0.72;
+      cover!.uniforms.uGrid.value = showGrid ? 0.55 : 0;
+      board.needsUpdate = true;
     } else disposeFoliage();
     core.material = bed ?? sheet ?? mat;
-    if (surface !== 'paper' && surface !== 'icing') {
+    if (surface !== 'paper' && surface !== 'icing' && surface !== 'wood') {
       mat.map?.dispose();
       mat.map = faceTexture(N, t, showGrid, surface);
       mat.roughness = SURFACES[surface].roughness;
@@ -313,7 +338,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
   setLook(theme, grid);
 
   const updateFoliage = (dt: number, points: readonly THREE.Vector3[], animate: boolean) => hedge?.update(dt, points, animate);
-  /** Shade the hedge, paper or icing under the pieces. `light` points from the cube toward the light. */
+  /** Shade the surface under the pieces. `light` points from the cube toward the light. */
   const updateCover = (pieces: readonly CoverPiece[], light: THREE.Vector3) => {
     if (!cover) return;
     cover.uniforms.uLight.value.copy(light);

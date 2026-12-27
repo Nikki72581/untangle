@@ -9,7 +9,7 @@ test('every theme is complete and uses a real palette', () => {
     assert.ok(!ids.has(look.id), look.id);
     ids.add(look.id);
     assert.ok(look.name && look.description);
-    assert.ok(['classic', 'cutout', 'caterpillar', 'candy', 'neon'].includes(look.pieces));
+    assert.ok(['classic', 'cutout', 'painted', 'caterpillar', 'candy', 'neon'].includes(look.pieces));
     assert.ok(PALETTES.some(p => p.id === look.palette), look.palette);
     assert.equal(paletteById(look.palette).id, look.palette);
   }

@@ -2,10 +2,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** How the puzzle pieces are drawn. Chosen by the theme (src/themes.ts).
- * Classic: flat arrows. Cutout: arrows cut from thick felt, with a round tail. Caterpillar: sculpted creatures with faces.
+ * Classic: flat arrows. Cutout: arrows cut from thick felt, with a round tail.
+ * Painted: the same shape in smooth painted wood. Caterpillar: sculpted creatures with faces.
  * Candy: round, glossy candy ropes with a cream stripe winding round, a gumdrop tail and a boiled-sweet tip.
  * Neon: slim glowing tubes that cast a soft pool of coloured light on the cube. */
-export type PieceStyle = 'classic' | 'cutout' | 'caterpillar' | 'candy' | 'neon';
+export type PieceStyle = 'classic' | 'cutout' | 'painted' | 'caterpillar' | 'candy' | 'neon';
+/** Flat shapes cut from a sheet, with a round tail and a broad head. */
+export const isCutout = (style: PieceStyle) => style === 'cutout' || style === 'painted';
 /** Round, vertex-shaded bodies (as opposed to the flat swept arrows). */
 export const isRound = (style: PieceStyle) => style === 'caterpillar' || style === 'candy';
 export type Expression = 'calm' | typeof expressions[number];
@@ -103,7 +106,7 @@ export const caterpillarHeadGeometry = headGeometry('caterpillar');
 /** All dimensions remain within the existing scaled piece footprint. */
 export function creatureRadius(style: PieceStyle, s: number) {
   if (style === 'classic') return 0.16;
-  if (style === 'cutout') return CUTOUT.half;
+  if (isCutout(style)) return CUTOUT.half;
   if (style === 'neon') return NEON_RADIUS;
   if (style === 'candy') return CANDY_RADIUS;
   // A row of round beads, smaller toward the tail.
@@ -119,9 +122,9 @@ export const CANDY_RADIUS = 0.17;
 /** The gumdrop at the tail, in cells. */
 export const CANDY_TAIL = 0.215;
 // Caterpillars are nearly round, pressed a little into the leaves.
-/** Felt cut-outs, in cells: half the strip's width, half its thickness, and the round tail. */
+/** Cut-outs, in cells: half the strip's width, half its thickness, and the round tail. */
 export const CUTOUT = { half: 0.145, thick: 0.05, tail: 0.25 } as const;
-export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : style === 'cutout' ? CUTOUT.thick / CUTOUT.half : style === 'candy' ? 0.92 : style === 'neon' ? 0.45 : 0.78;
+export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : isCutout(style) ? CUTOUT.thick / CUTOUT.half : style === 'candy' ? 0.92 : style === 'neon' ? 0.45 : 0.78;
 /** Neon tubes are slimmer than classic arrows, so the glow around them reads as light. */
 export const NEON_RADIUS = 0.12;
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
