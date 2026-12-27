@@ -4,8 +4,7 @@ import * as THREE from 'three';
 export interface CoverPath {
   face: number;
   points: [number, number][];
-  /** Arrows only: radius of the round tail at the first point, and which way the head points at the last. */
-  tail?: number;
+  /** Arrows only: which way the head points, at the last point. */
   tip?: [number, number];
 }
 export interface CoverPiece { id: number; state: string; light: string; coverPaths(N: number): CoverPath[] }
@@ -110,24 +109,17 @@ export class Cover {
         g.lineWidth = width * cell;
         g.stroke();
       }
-      for (const { points, tail, tip } of paths) {
-        if (this.lights || !tail && !tip) continue; // the strokes are wide enough
+      for (const { points, tip } of paths) {
+        if (this.lights || !tip) continue; // the strokes are wide enough
         for (const [width, alpha] of this.strokes) {
           const soft = (width - core) * cell;
           g.fillStyle = g.strokeStyle = `rgba(${rgb},${alpha})`;
-          if (tail) {
-            g.beginPath();
-            g.arc(x0 + points[0][0] * cell, y0 + points[0][1] * cell, tail * cell + soft / 2, 0, Math.PI * 2);
-            g.fill();
-          }
-          if (tip) {
-            const [x, y] = points[points.length - 1], [dx, dy] = tip;
-            const at = (along: number, side: number): [number, number] => [x0 + (x + dx * along - dy * side) * cell, y0 + (y + dy * along + dx * side) * cell];
-            g.beginPath();
-            g.moveTo(...at(0.42, 0)); g.lineTo(...at(-0.08, 0.32)); g.lineTo(...at(-0.08, -0.32)); g.closePath();
-            g.fill();
-            if (soft) { g.lineWidth = soft; g.stroke(); }
-          }
+          const [x, y] = points[points.length - 1], [dx, dy] = tip;
+          const at = (along: number, side: number): [number, number] => [x0 + (x + dx * along - dy * side) * cell, y0 + (y + dy * along + dx * side) * cell];
+          g.beginPath();
+          g.moveTo(...at(0.42, 0)); g.lineTo(...at(-0.08, 0.32)); g.lineTo(...at(-0.08, -0.32)); g.closePath();
+          g.fill();
+          if (soft) { g.lineWidth = soft; g.stroke(); }
         }
       }
       g.restore();

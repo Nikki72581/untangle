@@ -110,9 +110,11 @@ Caterpillar Garden is the first theme in the 2.0 look. The hedge is a repeating 
 
 Classic Paper is deliberately plain: a warm paper cube by day and deep teal by night, with a light grid and a dot in each cell, and arrows cut from thick card (the `cutout` piece style). Its paper grain is `public/art/classic/paper.webp`, drawn by `docs/art/paper.py`. `src/cover.ts` also gives the arrows their soft shadows.
 
-Candy Shop is cream fondant with rainbow candy: ropes with one cream stripe (drawn per pixel in `setEdgeShade`), gumdrop tails and boiled-sweet tips that reflect a shop drawn in `src/gloss.ts`. The grid setting presses grooves into the fondant (`shadeSheet` in `src/cover.ts`), and `src/pearls.ts` scatters a few sugar pearls. The fondant's dents are in `public/art/candy`, drawn by `docs/art/fondant.py`.
+Every theme's arrows share one shape: a slim strip with a plain rounded end, curved turns and a broad head. Caterpillars are the exception.
 
-Woodland Cabin is a block of honey maple by day and walnut by night, with grooves for the grid and arrows in smooth painted wood (the `painted` piece style, the same shape as Classic Paper's card, with a round tail). The boards and grain are in `public/art/cabin`, drawn by `docs/art/wood.py`; the maple branch's shadow is the one from Pour.
+Candy Shop is cream fondant with rainbow candy: ropes with one cream stripe (drawn per pixel in `setEdgeShade`) and boiled-sweet tips that reflect a shop drawn in `src/gloss.ts`. The grid setting presses grooves into the fondant (`shadeSheet` in `src/cover.ts`), and `src/pearls.ts` scatters a few sugar pearls. The fondant's dents are in `public/art/candy`, drawn by `docs/art/fondant.py`.
+
+Woodland Cabin is a block of honey maple by day and walnut by night, with grooves for the grid and arrows in smooth painted wood (the `painted` piece style, the same shape as Classic Paper's card). The boards and grain are in `public/art/cabin`, drawn by `docs/art/wood.py`; the maple branch's shadow is the one from Pour.
 
 Winter Frost is a block of ice (the `ice` finish in `src/cover.ts`): a cloudy inside that shifts as the cube turns, as if it were below the surface, with white frost growing in from the corners and the grid etched on top. The pictures are in `public/art/winter`, drawn by `docs/art/ice.py`; the snowflakes behind are Pour's. The arrows are the painted ones from Woodland Cabin.
 
