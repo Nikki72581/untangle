@@ -17,7 +17,7 @@ export const PALETTES: Palette[] = [
   { id: 'desert', name: 'Desert Dusk', colors: ['#a497c0', '#5d4a75', '#e7b47a', '#bf634c', '#d98b6f', '#8a6f9e'] },
   { id: 'coast', name: 'Coastal Morning', colors: ['#87a0b3', '#4d6a49', '#6fb3b6', '#d9b45c', '#df8768', '#3f6f8a'] },
   { id: 'autumn', name: 'Autumn Orchard', colors: ['#e85f26', '#2f8a64', '#f8b42c', '#b580ba', '#56aacb', '#c42d47', '#8fae42'] },
-  { id: 'night', name: 'Northern Night', colors: ['#3e4d73', '#7486ad', '#2c6a62', '#d9be6c', '#a6436c', '#8cc0cc'] },
+  { id: 'night', name: 'Northern Night', colors: ['#2f74dc', '#df4a52', '#1f9e88', '#f7b52e', '#9377dc', '#c03a68', '#f0803c'] },
   // Bright, fruity tones that stand out against the deep green hedge.
   { id: 'garden', name: 'Garden', colors: ['#f7c02c', '#f0603c', '#b98be3', '#3b9ade', '#33c59b', '#d93a5c', '#f79ab8'] },
   // Saturated sweets in every color of the rainbow, clear on cream icing.
