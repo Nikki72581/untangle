@@ -19,13 +19,12 @@ const PALETTE = {
 const SURFACES = {
   // Garden's painted moss only shows until the hedge picture has loaded.
   garden: { light: ['#628a4b', '#557c41', '#6b9354', '#86a96c'], dark: ['#32503a', '#2a4531', '#395a40', '#4b6d4e'], roughness: 0.96 },
-  stone: { light: ['#d5d5cf', '#a2a59d', '#bcc0b6', '#f4f2e9'], dark: ['#535b5c', '#333e40', '#78817f', '#a0aaa5'], roughness: 0.94 },
   // Neon: smoked glass. Near-black indigo in the dark so the tubes' light pools read; pale lilac glass in light mode.
   neon: { light: ['#e9e6f1', '#d6d0e4', '#e1dcec', '#f8f6fc'], dark: ['#15122a', '#0c0a19', '#1c1836', '#2b2552'], roughness: 0.42 },
 };
 // Procedural, opaque surface textures. Garden also adds a separate leaf mesh.
 // A fixed seed makes changing settings or themes visually consistent.
-function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, id: Exclude<MaterialId, 'paper' | 'icing' | 'wood' | 'frost'>, N: number) {
+function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, id: Exclude<MaterialId, 'paper' | 'icing' | 'wood' | 'frost' | 'stone'>, N: number) {
   const [base, shade, mid, light] = SURFACES[id][theme];
   let seed = 0x9e3779b9;
   const rand = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
@@ -42,17 +41,11 @@ function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, i
       g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(0, -r * 0.8, r, 0); g.quadraticCurveTo(0, r * 0.8, -r, 0); g.fill();
       g.restore();
     }
-  } else if (id === 'neon') {
-    // A soft diagonal sheen across the glass, and nothing else: the light comes from the tubes.
+  } else {
+    // Neon: a soft diagonal sheen across the glass, and nothing else: the light comes from the tubes.
     const sheen = g.createLinearGradient(0, 0, size, size);
     sheen.addColorStop(0, light); sheen.addColorStop(.5, base); sheen.addColorStop(1, shade);
     g.globalAlpha = theme === 'dark' ? .55 : .5; g.fillStyle = sheen; g.fillRect(0, 0, size, size);
-  } else {
-    for (let i = 0; i < 850; i++) {
-      const x = rand() * size, y = rand() * size, r = size * (0.001 + rand() * .013);
-      g.fillStyle = [shade, mid, light][Math.floor(rand() * 3)]; g.globalAlpha = .17;
-      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-    }
   }
   g.globalAlpha = 1;
 }
@@ -77,7 +70,7 @@ function ruledPaper(c: HTMLCanvasElement, g: CanvasRenderingContext2D, N: number
   return c;
 }
 
-function faceTexture(N: number, theme: Theme, grid: boolean, material: Exclude<MaterialId, 'icing' | 'wood' | 'frost'>) {
+function faceTexture(N: number, theme: Theme, grid: boolean, material: Exclude<MaterialId, 'icing' | 'wood' | 'frost' | 'stone'>) {
   const p = PALETTE[theme];
   const cell = Math.max(24, Math.min(64, Math.floor(2048 / N)));
   const c = document.createElement('canvas');
@@ -170,7 +163,7 @@ function loadArt(name: string, times: number, color = false) {
   return art;
 }
 
-/** A cube of paper, icing, wood or ice: soft shadows under the arrows, over a surface with real relief. */
+/** A cube of paper, icing, wood, ice or stone: soft shadows under the arrows, over a surface with real relief. */
 function sheetSurface(cover: Cover, depth: { value: number }, relief: string, times: number, roughness: number, finish: SheetFinish = 'plain', ice?: IceUniforms) {
   const mat = new THREE.MeshStandardMaterial({ roughness, metalness: 0 });
   shadeSheet(mat, cover.uniforms, depth, finish, ice);
@@ -181,6 +174,19 @@ function sheetSurface(cover: Cover, depth: { value: number }, relief: string, ti
     mat.needsUpdate = true;
   }, () => { /* a smooth surface */ });
   return mat;
+}
+
+/** Give a sheet its picture. `plain` is the color that stands in until it has loaded. */
+function dress(mat: THREE.MeshStandardMaterial, name: string, times: number, plain: string) {
+  mat.userData.picture = name;
+  mat.map = null;
+  mat.color.set(plain);
+  loadArt(name, times, true).then(picture => {
+    if (mat.userData.gone || mat.userData.picture !== name) return;
+    mat.map = picture;
+    mat.color.set('#ffffff');
+    mat.needsUpdate = true;
+  }, () => { /* the plain color stays */ });
 }
 
 /** The hedge under the sprigs: a picture of dense boxwood that repeats every few
@@ -308,21 +314,27 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
         sheetOf = 'wood';
         core.geometry = foldedCard(N, true);
       }
-      // Honey maple by day, walnut by night. A plain wood color stands in until the board has loaded.
-      const board = sheet, wood = t === 'light' ? 'cabin/maple' : 'cabin/walnut';
-      board.userData.wood = wood;
-      board.map = null;
-      board.color.set(t === 'light' ? '#e3b172' : '#74482c');
-      loadArt(wood, 1, true).then(picture => {
-        if (board.userData.gone || board.userData.wood !== wood) return;
-        board.map = picture;
-        board.color.set('#ffffff');
-        board.needsUpdate = true;
-      }, () => { /* plain wood */ });
-      board.toneMapped = false;
+      // Honey maple by day, walnut by night.
+      if (t === 'light') dress(sheet, 'cabin/maple', 1, '#e3b172');
+      else dress(sheet, 'cabin/walnut', 1, '#74482c');
+      sheet.toneMapped = false;
       sheetDepth.value = t === 'light' ? 0.55 : 0.72;
       cover!.uniforms.uGrid.value = showGrid ? 0.55 : 0;
-      board.needsUpdate = true;
+      sheet.needsUpdate = true;
+    } else if (surface === 'stone') {
+      if (!sheet || sheetOf !== 'stone') {
+        disposeFoliage();
+        cover = new Cover(N, SHEET_STROKES, 40);
+        sheet = sheetSurface(cover, sheetDepth, 'zen/grit', 1.3, 0.92, 'grooves');
+        sheetOf = 'stone';
+      }
+      // Warm sandstone by day, basalt by night.
+      if (t === 'light') dress(sheet, 'zen/sandstone', 1.3, '#f0dfc7');
+      else dress(sheet, 'zen/basalt', 1.3, '#4c4945');
+      sheet.toneMapped = false;
+      sheetDepth.value = t === 'light' ? 0.5 : 0.72;
+      cover!.uniforms.uGrid.value = showGrid ? (t === 'light' ? 0.36 : 0.55) : 0;
+      sheet.needsUpdate = true;
     } else if (surface === 'frost') {
       if (!sheet || sheetOf !== 'frost') {
         disposeFoliage();
@@ -345,7 +357,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
       sheet.needsUpdate = true;
     } else disposeFoliage();
     core.material = bed ?? sheet ?? mat;
-    if (surface !== 'paper' && surface !== 'icing' && surface !== 'wood' && surface !== 'frost') {
+    if (surface === 'garden' || surface === 'neon') {
       mat.map?.dispose();
       mat.map = faceTexture(N, t, showGrid, surface);
       mat.roughness = SURFACES[surface].roughness;

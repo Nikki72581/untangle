@@ -72,10 +72,10 @@ const CUTOUT_RING = Array.from({ length: 16 }, (_, j) => {
   const c = Math.cos(t), s = Math.sin(t);
   return [sx * (CUTOUT.half - CUTOUT_BEVEL) + c * CUTOUT_BEVEL, sy * (CUTOUT.thick - CUTOUT_BEVEL) + s * CUTOUT_BEVEL, c, s];
 });
-/** Felt fibers or painted grain, shared by every arrow and loaded the first time they're needed. */
+/** Felt fibers, painted grain or flecks of stone, shared by every arrow and loaded the first time they're needed. */
 type Skin = { normalMap: THREE.Texture; map: THREE.Texture | null };
 const skins = new Map<PieceStyle, Promise<Skin>>();
-function loadSkin(style: 'cutout' | 'painted') {
+function loadSkin(style: PieceStyle) {
   if (typeof document === 'undefined') return Promise.reject(new Error('no document'));
   const load = (name: string, repeat: [number, number]) => new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}art/${name}.webp`).then(t => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
@@ -84,8 +84,10 @@ function loadSkin(style: 'cutout' | 'painted') {
   });
   let skin = skins.get(style);
   if (!skin) {
-    skin = style === 'cutout'
-      ? Promise.all([load('classic/felt', [0.9, 0.9]), load('classic/felt-tone', [0.9, 0.9])]).then(([normalMap, map]) => ({ normalMap, map }))
+    const both = (normal: string, tone: string, repeat: [number, number]) =>
+      Promise.all([load(normal, repeat), load(tone, repeat)]).then(([normalMap, map]) => ({ normalMap, map }));
+    skin = style === 'cutout' ? both('classic/felt', 'classic/felt-tone', [0.9, 0.9])
+      : style === 'carved' ? both('zen/chisel', 'zen/speckle', [0.62, 0.62])
       : load('cabin/paint', [0.7, 0.7]).then(normalMap => ({ normalMap, map: null }));
     skins.set(style, skin);
   }
@@ -198,7 +200,7 @@ export function setEdgeShade(mat: THREE.MeshPhysicalMaterial, strength: number, 
  * sheen at their edges and candy a glossy sugar coat, so light shows their curvature. */
 function applyFinish(mat: THREE.MeshPhysicalMaterial, style: PieceStyle) {
   setEdgeShade(mat, style === 'classic' || isCutout(style) || style === 'neon' ? 0 : style === 'candy' ? 0.34 : 0.38, style === 'candy');
-  mat.roughness = style === 'candy' ? 0.16 : style === 'caterpillar' ? 0.62 : style === 'neon' ? 0.3 : style === 'cutout' ? 0.9 : style === 'painted' ? 0.55 : 0.6;
+  mat.roughness = style === 'candy' ? 0.16 : style === 'caterpillar' ? 0.62 : style === 'neon' ? 0.3 : style === 'cutout' ? 0.9 : style === 'painted' ? 0.55 : style === 'carved' ? 0.8 : 0.6;
   mat.sheen = style === 'caterpillar' ? 0.22 : 0;
   mat.sheenRoughness = 0.45;
   mat.sheenColor.set('#fff4e0');
@@ -732,7 +734,7 @@ export class ArrowView {
 
   private setSkin(style: PieceStyle) {
     this.mat.map = this.mat.normalMap = null;
-    if (style !== 'cutout' && style !== 'painted') return;
+    if (!isCutout(style)) return;
     loadSkin(style).then(skin => {
       if (this.style !== style) return;
       Object.assign(this.mat, skin);
