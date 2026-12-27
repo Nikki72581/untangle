@@ -23,8 +23,8 @@ export const PALETTES: Palette[] = [
   // Saturated sweets in every color of the rainbow, clear on cream icing.
   { id: 'candy', name: 'Candy', colors: ['#e3203a', '#1f7be0', '#f7a90a', '#7d35c4', '#4fa81f', '#f56a14', '#12a5a8', '#ee4f93'] },
   { id: 'lavender', name: 'Lavender Fields', colors: ['#6f79a8', '#6b7a3f', '#7fb2c4', '#a888cf', '#e2735f', '#c99ab8'] },
-  // Bright tube colours that glow on dark glass and stay saturated on the light cube.
-  { id: 'neon', name: 'Neon', colors: ['#ff3d9a', '#1fc8e3', '#a855f7', '#f5b70f', '#2fd36b', '#ff7a2f', '#4f8dff'] },
+  // Electric tube colours that glow on dark glass.
+  { id: 'neon', name: 'Neon', colors: ['#1c84ff', '#ff5c14', '#7ee01f', '#ffb80a', '#8f45ff', '#14d5e8', '#ff3398'] },
   // Okabe–Ito colours: told apart with every common type of colour blindness.
   { id: 'contrast', name: 'High Contrast', colors: ['#e69f00', '#56b4e9', '#009e73', '#d55e00', '#0072b2', '#cc79a7', '#c9b200'] },
 ];
