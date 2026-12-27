@@ -250,7 +250,6 @@ class Game {
     this.ambient.intensity = sunny ? (dark ? 0.85 : 1.05) : dark ? 1.25 : 1.3;
     this.keyLight.intensity = sunny ? (dark ? 2.1 : 2.7) : 1.85;
     this.cube?.setLook(t, this.showGrid, this.look.surface);
-    for (const v of this.views) v.setAppearance(dark);
     this.effects.configure(this.look.surface, t, this.showEffects);
   }
 
@@ -409,7 +408,6 @@ class Game {
 
     for (const a of arrows) {
       const v = new ArrowView(a, N, arrowColor(this.palette, a.id), this.look.pieces);
-      v.setAppearance(this.theme() === 'dark');
       this.views.push(v);
       this.root.add(v.group);
     }

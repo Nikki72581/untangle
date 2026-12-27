@@ -8,7 +8,7 @@ export interface CoverPath {
   tail?: number;
   tip?: [number, number];
 }
-export interface CoverPiece { id: number; state: string; coverPaths(N: number): CoverPath[] }
+export interface CoverPiece { id: number; state: string; light: string; coverPaths(N: number): CoverPath[] }
 
 /** Just wider than a caterpillar's body, plus a soft shadow. */
 const HEDGE_STROKES: [number, number][] = [[0.64, 0.22], [0.50, 0.3], [0.38, 0.45], [0.28, 0.7]];
@@ -16,6 +16,9 @@ const HEDGE_STROKES: [number, number][] = [[0.64, 0.22], [0.50, 0.3], [0.38, 0.4
 export const ROPE_STROKES: [number, number][] = [[0.44, 0.25], [0.35, 0.4], [0.25, 1]];
 /** Felt cut-outs: the strip itself with a narrow soft edge. */
 export const SHEET_STROKES: [number, number][] = [[0.42, 0.3], [0.35, 0.45], [0.28, 1]];
+
+/** Neon tubes: light, spreading wide and fading out in small steps. */
+export const LIGHT_STROKES: [number, number][] = Array.from({ length: 12 }, (_, i) => [2.3 - i * 0.185, 0.022 + i * 0.006]);
 
 /** Faces are numbered as in allCells(): +X, -X, +Y, -Y, +Z, -Z. */
 const COLS = 3, ROWS = 2;
@@ -40,15 +43,20 @@ export class Cover {
   private readonly strokes: [number, number][];
   private last = '';
 
+  /** `lights`: draw each piece's light in its own color, adding up where they meet, rather than white shadows. */
+  private readonly lights: boolean;
+
   /** `strokes` are [width in cells, strength], wide and faint to narrow and solid: a soft edge
    * without a blur filter, which Safari lacks. `detail` is pixels per cell. */
-  constructor(N: number, strokes = HEDGE_STROKES, detail = 24) {
+  constructor(N: number, strokes = HEDGE_STROKES, detail = 24, lights = false) {
     this.N = N;
+    this.lights = lights;
     this.strokes = strokes;
     this.size = Math.min(detail * 16, N * detail);
     for (const c of [this.still, this.canvas]) { c.width = this.size * COLS; c.height = this.size * ROWS; }
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.flipY = false;
+    if (lights) this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.generateMipmaps = false;
     this.texture.minFilter = THREE.LinearFilter;
     this.uniforms = { uCover: { value: this.texture }, uN: { value: N }, uGrid: { value: 0 }, uLight: { value: new THREE.Vector3(0, 1, 0) } };
@@ -57,7 +65,7 @@ export class Cover {
   update(pieces: readonly CoverPiece[]) {
     const idle = pieces.filter(p => p.state === 'idle');
     const moving = pieces.filter(p => p.state === 'exiting' || p.state === 'bump');
-    const key = idle.map(p => p.id).join();
+    const key = idle.map(p => this.lights ? p.id + p.light : p.id).join();
     if (key === this.last && !moving.length) return;
     if (key !== this.last) {
       this.last = key;
@@ -73,6 +81,15 @@ export class Cover {
   }
 
   private draw(g: CanvasRenderingContext2D, pieces: readonly CoverPiece[]) {
+    if (this.lights) {
+      g.globalCompositeOperation = 'lighter';
+      for (const piece of pieces) if (piece.light) this.drawIn(g, [piece], new THREE.Color(piece.light));
+      g.globalCompositeOperation = 'source-over';
+    } else this.drawIn(g, pieces, null);
+  }
+
+  private drawIn(g: CanvasRenderingContext2D, pieces: readonly CoverPiece[], color: THREE.Color | null) {
+    const rgb = color ? color.getStyle().slice(4, -1) : '255,255,255';
     const { size, N } = this, cell = size / N;
     const byFace: CoverPath[][] = [[], [], [], [], [], []];
     for (const piece of pieces) for (const path of piece.coverPaths(N)) byFace[path.face].push(path);
@@ -89,15 +106,15 @@ export class Cover {
       }
       const core = this.strokes[this.strokes.length - 1][0];
       for (const [width, alpha] of this.strokes) {
-        g.strokeStyle = `rgba(255,255,255,${alpha})`;
+        g.strokeStyle = `rgba(${rgb},${alpha})`;
         g.lineWidth = width * cell;
         g.stroke();
       }
       for (const { points, tail, tip } of paths) {
-        if (!tail && !tip) continue;
+        if (this.lights || !tail && !tip) continue; // the strokes are wide enough
         for (const [width, alpha] of this.strokes) {
           const soft = (width - core) * cell;
-          g.fillStyle = g.strokeStyle = `rgba(255,255,255,${alpha})`;
+          g.fillStyle = g.strokeStyle = `rgba(${rgb},${alpha})`;
           if (tail) {
             g.beginPath();
             g.arc(x0 + points[0][0] * cell, y0 + points[0][1] * cell, tail * cell + soft / 2, 0, Math.PI * 2);
@@ -131,11 +148,12 @@ vec3 hedgeFace(vec3 root, vec3 p) {
   vec3 r = a.x >= a.y && a.x >= a.z ? vec3(root.x < 0. ? 1. : 0., p.yz) : a.y >= a.z ? vec3(root.y < 0. ? 3. : 2., p.zx) : vec3(root.z < 0. ? 5. : 4., p.xy);
   return vec3(r.x, r.yz / uN + .5);
 }
-float hedgeCover(vec3 f) {
+vec3 hedgeColor(vec3 f) {
   vec2 half_ = vec2(.5) * vec2(3., 2.) / vec2(textureSize(uCover, 0));
   vec2 uv = clamp(f.yz, half_, 1. - half_);
-  return texture2D(uCover, (vec2(mod(f.x, 3.), floor(f.x / 3.)) + uv) / vec2(3., 2.)).r;
-}`;
+  return texture2D(uCover, (vec2(mod(f.x, 3.), floor(f.x / 3.)) + uv) / vec2(3., 2.)).rgb;
+}
+float hedgeCover(vec3 f) { return hedgeColor(f).r; }`;
 
 /** What else is drawn on a sheet: nothing, the grid pressed in as grooves, or a block of ice with the grid etched on it. */
 export type SheetFinish = 'plain' | 'grooves' | 'ice';
@@ -207,6 +225,50 @@ export function shadeSheet(material: THREE.Material, uniforms: Cover['uniforms']
     }
   };
   material.customProgramCacheKey = () => 'sheet-' + finish;
+}
+
+export interface GlassUniforms {
+  [name: string]: THREE.IUniform;
+  /** Light caught in the edges of each face, and 1 once it has loaded. */
+  uMist: { value: THREE.Texture | null };
+  uReady: { value: number };
+  uEdge: { value: THREE.Color };
+}
+
+/** Smoked glass: the tubes' light spread over it and again, fainter, deeper inside; hazy bright edges; a hairline grid. */
+export function shadeGlass(material: THREE.Material, uniforms: Cover['uniforms'], glass: GlassUniforms) {
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms, glass);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vEye;\nvarying float vBend;\n${LOOKUP}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      vHedge = vHedgeRoot = transformed;
+      vEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz;
+      vBend = 1. - max(abs(normal.x), max(abs(normal.y), abs(normal.z)));`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float uGrid, uReady;
+      uniform sampler2D uMist;
+      uniform vec3 uEdge;
+      varying vec3 vEye;
+      varying float vBend;
+      ${LOOKUP}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      vec3 spot = hedgeFace(vHedgeRoot, vHedge);
+      vec3 gaze = normalize(vHedge - vEye);
+      float into = max(.35, abs(dot(gaze, step(vec3(max(abs(vHedgeRoot.x), max(abs(vHedgeRoot.y), abs(vHedgeRoot.z)))), abs(vHedgeRoot)))));
+      vec2 below = (hedgeFace(vHedgeRoot, gaze * uN).yz - .5) / into;
+      vec3 pool = hedgeColor(spot);
+      vec3 deep = hedgeColor(vec3(spot.x, spot.yz + below * .42 / uN));
+      vec2 along = hedgeFace(vHedgeRoot, dFdx(vHedge)).yz - .5, down = hedgeFace(vHedgeRoot, dFdy(vHedge)).yz - .5;
+      float mist = textureGrad(uMist, clamp(spot.yz, .002, .998), along, down).r * uReady;
+      vec2 q = fract(spot.yz * uN + .5) - .5;
+      vec2 inside = step(vec2(.5), spot.yz * uN) * step(spot.yz * uN, vec2(uN - .5));
+      vec2 soft = min(fwidth(spot.yz * uN), vec2(.03));
+      vec2 fine = (1. - smoothstep(vec2(.002), vec2(.006) + soft, abs(q))) * inside;
+      totalEmissiveRadiance += pool * .42 + deep * .24
+        + uEdge * (mist * mist * .42 + mist * .035 + smoothstep(.0, .26, vBend) * .42)
+        + (uEdge * .3 + pool * 1.2) * uGrid * max(fine.x, fine.y);`);
+  };
+  material.customProgramCacheKey = () => 'smoked-glass';
 }
 
 /** Shade a hedge material under and beside the pieces, and trim the grid into it. */

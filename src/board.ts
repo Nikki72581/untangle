@@ -3,8 +3,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { Hedge, HEDGE_TINT } from './hedge';
 import { shopLight } from './gloss';
 import { buildPearls } from './pearls';
-import { Cover, ROPE_STROKES, SHEET_STROKES, shadeHedge, shadeSheet } from './cover';
-import type { CoverPiece, IceUniforms, SheetFinish } from './cover';
+import { Cover, LIGHT_STROKES, ROPE_STROKES, SHEET_STROKES, shadeGlass, shadeHedge, shadeSheet } from './cover';
+import type { CoverPiece, GlassUniforms, IceUniforms, SheetFinish } from './cover';
 
 export type Theme = 'light' | 'dark';
 /** Cube surfaces. Each theme (src/themes.ts) picks one. */
@@ -16,36 +16,24 @@ const PALETTE = {
   dark: { face: '#58585c', line: '#7ba0d6', margin: '#ea7c70', dot: '#98989e', shadow: '0,0,0' },
 };
 
-const SURFACES = {
-  // Garden's painted moss only shows until the hedge picture has loaded.
-  garden: { light: ['#628a4b', '#557c41', '#6b9354', '#86a96c'], dark: ['#32503a', '#2a4531', '#395a40', '#4b6d4e'], roughness: 0.96 },
-  // Neon: smoked glass. Near-black indigo in the dark so the tubes' light pools read; pale lilac glass in light mode.
-  neon: { light: ['#e9e6f1', '#d6d0e4', '#e1dcec', '#f8f6fc'], dark: ['#15122a', '#0c0a19', '#1c1836', '#2b2552'], roughness: 0.42 },
-};
-// Procedural, opaque surface textures. Garden also adds a separate leaf mesh.
+// Garden's painted moss only shows until the hedge picture has loaded.
+const MOSS = { light: ['#628a4b', '#557c41', '#6b9354', '#86a96c'], dark: ['#32503a', '#2a4531', '#395a40', '#4b6d4e'] };
 // A fixed seed makes changing settings or themes visually consistent.
-function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, id: Exclude<MaterialId, 'paper' | 'icing' | 'wood' | 'frost' | 'stone'>, N: number) {
-  const [base, shade, mid, light] = SURFACES[id][theme];
+function paintMoss(g: CanvasRenderingContext2D, size: number, theme: Theme, N: number) {
+  const [base, shade, mid, light] = MOSS[theme];
   let seed = 0x9e3779b9;
   const rand = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
   g.fillStyle = base;
   g.fillRect(0, 0, size, size);
-  if (id === 'garden') {
-    // A few large, faint leaf shapes give texture without the busy foliage bed.
-    const count = Math.min(900, Math.max(60, N * N * 3));
-    for (let i = 0; i < count; i++) {
-      const x = rand() * size, y = rand() * size, angle = rand() * Math.PI * 2;
-      const r = size / N * (0.28 + rand() * 0.22);
-      g.save(); g.translate(x, y); g.rotate(angle);
-      g.fillStyle = [shade, mid, light][Math.floor(rand() * 3)]; g.globalAlpha = 0.3;
-      g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(0, -r * 0.8, r, 0); g.quadraticCurveTo(0, r * 0.8, -r, 0); g.fill();
-      g.restore();
-    }
-  } else {
-    // Neon: a soft diagonal sheen across the glass, and nothing else: the light comes from the tubes.
-    const sheen = g.createLinearGradient(0, 0, size, size);
-    sheen.addColorStop(0, light); sheen.addColorStop(.5, base); sheen.addColorStop(1, shade);
-    g.globalAlpha = theme === 'dark' ? .55 : .5; g.fillStyle = sheen; g.fillRect(0, 0, size, size);
+  // A few large, faint leaf shapes give texture without the busy foliage bed.
+  const count = Math.min(900, Math.max(60, N * N * 3));
+  for (let i = 0; i < count; i++) {
+    const x = rand() * size, y = rand() * size, angle = rand() * Math.PI * 2;
+    const r = size / N * (0.28 + rand() * 0.22);
+    g.save(); g.translate(x, y); g.rotate(angle);
+    g.fillStyle = [shade, mid, light][Math.floor(rand() * 3)]; g.globalAlpha = 0.3;
+    g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(0, -r * 0.8, r, 0); g.quadraticCurveTo(0, r * 0.8, -r, 0); g.fill();
+    g.restore();
   }
   g.globalAlpha = 1;
 }
@@ -70,7 +58,7 @@ function ruledPaper(c: HTMLCanvasElement, g: CanvasRenderingContext2D, N: number
   return c;
 }
 
-function faceTexture(N: number, theme: Theme, grid: boolean, material: Exclude<MaterialId, 'icing' | 'wood' | 'frost' | 'stone'>) {
+function faceTexture(N: number, theme: Theme, grid: boolean, material: 'paper' | 'garden') {
   const p = PALETTE[theme];
   const cell = Math.max(24, Math.min(64, Math.floor(2048 / N)));
   const c = document.createElement('canvas');
@@ -79,29 +67,7 @@ function faceTexture(N: number, theme: Theme, grid: boolean, material: Exclude<M
   g.fillStyle = p.face;
   g.fillRect(0, 0, c.width, c.height);
   if (material === 'paper') return finish(ruledPaper(c, g, N, cell, theme, grid));
-  paintSurface(g, c.width, theme, material, N);
-  if (!grid) return finish(c);
-  const neon = material === 'neon';
-  g.strokeStyle = neon ? (theme === 'light' ? 'rgba(90,70,150,.16)' : 'rgba(150,130,255,.16)')
-    : theme === 'light' ? 'rgba(35,40,31,.20)' : 'rgba(245,245,230,.22)';
-  g.lineWidth = 2;
-  for (let i = 1; i < N; i++) {
-    g.beginPath();
-    g.moveTo(i * cell, 4);
-    g.lineTo(i * cell, c.height - 4);
-    g.moveTo(4, i * cell);
-    g.lineTo(c.width - 4, i * cell);
-    g.stroke();
-  }
-  g.fillStyle = neon ? (theme === 'light' ? 'rgba(90,70,150,.16)' : 'rgba(150,130,255,.2)')
-    : theme === 'light' ? 'rgba(35,40,31,.18)' : 'rgba(245,245,230,.25)';
-  for (let i = 0; i < N; i++) {
-    for (let j = 0; j < N; j++) {
-      g.beginPath();
-      g.arc((i + 0.5) * cell, (j + 0.5) * cell, cell / 20, 0, Math.PI * 2);
-      g.fill();
-    }
-  }
+  paintMoss(g, c.width, theme, N);
   return finish(c);
 }
 
@@ -113,7 +79,7 @@ function finish(c: HTMLCanvasElement) {
 }
 
 /** The shadow below the cube takes on the color of the light theme's background. */
-const FLOOR_SHADOW: Partial<Record<MaterialId, string>> = { garden: '40,62,18', frost: '24,58,84' };
+const FLOOR_SHADOW: Partial<Record<MaterialId, string>> = { garden: '40,62,18', frost: '24,58,84', neon: '30,36,62' };
 
 /** Dark under the cube and gone well before the edge of the screen. `color` is "r,g,b". */
 function shadowTexture(color: string, strength: number) {
@@ -248,6 +214,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
     uFrost: { value: null }, uInside: { value: null }, uReady: { value: 0 },
     uDeep: { value: new THREE.Color() }, uCloud: { value: new THREE.Color() }, uRime: { value: new THREE.Color() },
   };
+  const glass: GlassUniforms = { uMist: { value: null }, uReady: { value: 0 }, uEdge: { value: new THREE.Color() } };
   const box = core.geometry;
   const disposeFoliage = () => {
     hedge?.dispose(); cover?.dispose(); bed?.dispose(); sheet?.dispose();
@@ -355,14 +322,20 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
       sheetDepth.value = day ? 0.5 : 0.62;
       cover!.uniforms.uGrid.value = showGrid ? 0.38 : 0;
       sheet.needsUpdate = true;
-    } else disposeFoliage();
-    core.material = bed ?? sheet ?? mat;
-    if (surface === 'garden' || surface === 'neon') {
-      mat.map?.dispose();
-      mat.map = faceTexture(N, t, showGrid, surface);
-      mat.roughness = SURFACES[surface].roughness;
-      mat.needsUpdate = true;
+    } else {
+      if (!sheet || sheetOf !== 'neon') {
+        disposeFoliage();
+        cover = new Cover(N, LIGHT_STROKES, 16, true);
+        sheet = new THREE.MeshStandardMaterial({ color: '#1b1c22', roughness: 0.34, metalness: 0, envMap: shopLight(), envMapIntensity: 0.3, toneMapped: false });
+        shadeGlass(sheet, cover.uniforms, glass);
+        sheetOf = 'neon';
+        loadArt('neon/mist', 1).then(mist => { glass.uMist.value = mist; glass.uReady.value = 1; }, () => { /* clear edges */ });
+      }
+      // Dark glass day and night, so the tubes always glow. Daylight catches its edges a little more.
+      glass.uEdge.value.set(t === 'light' ? '#c3cfe6' : '#9fb0dc');
+      cover!.uniforms.uGrid.value = showGrid ? 0.34 : 0;
     }
+    core.material = bed ?? sheet ?? mat;
     shadowMat.map?.dispose();
     shadowMat.map = shadowTexture(t === 'light' && FLOOR_SHADOW[surface] || PALETTE[t].shadow, t === 'light' ? 0.5 : 0.75);
     shadowMat.needsUpdate = true;
