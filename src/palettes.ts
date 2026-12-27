@@ -20,8 +20,8 @@ export const PALETTES: Palette[] = [
   { id: 'night', name: 'Northern Night', colors: ['#3e4d73', '#7486ad', '#2c6a62', '#d9be6c', '#a6436c', '#8cc0cc'] },
   // Bright, fruity tones that stand out against the deep green hedge.
   { id: 'garden', name: 'Garden', colors: ['#f7c02c', '#f0603c', '#b98be3', '#3b9ade', '#33c59b', '#d93a5c', '#f79ab8'] },
-  // Saturated sweets that read clearly on pastel icing.
-  { id: 'candy', name: 'Candy', colors: ['#e2496f', '#3aa6d0', '#f29a2e', '#7d5cc6', '#2fa27a', '#f06b4f', '#d94fa6'] },
+  // Saturated sweets in every color of the rainbow, clear on cream icing.
+  { id: 'candy', name: 'Candy', colors: ['#e3203a', '#1f7be0', '#f7a90a', '#7d35c4', '#4fa81f', '#f56a14', '#12a5a8', '#ee4f93'] },
   { id: 'lavender', name: 'Lavender Fields', colors: ['#6f79a8', '#6b7a3f', '#7fb2c4', '#a888cf', '#e2735f', '#c99ab8'] },
   // Bright tube colours that glow on dark glass and stay saturated on the light cube.
   { id: 'neon', name: 'Neon', colors: ['#ff3d9a', '#1fc8e3', '#a855f7', '#f5b70f', '#2fd36b', '#ff7a2f', '#4f8dff'] },

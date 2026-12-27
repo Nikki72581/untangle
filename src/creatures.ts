@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** How the puzzle pieces are drawn. Chosen by the theme (src/themes.ts).
  * Classic: flat arrows. Cutout: arrows cut from thick felt, with a round tail. Caterpillar: sculpted creatures with faces.
- * Candy: round, glossy candy ropes with spiral stripes and a chunky arrow tip.
+ * Candy: round, glossy candy ropes with a cream stripe winding round, a gumdrop tail and a boiled-sweet tip.
  * Neon: slim glowing tubes that cast a soft pool of coloured light on the cube. */
 export type PieceStyle = 'classic' | 'cutout' | 'caterpillar' | 'candy' | 'neon';
 /** Round, vertex-shaded bodies (as opposed to the flat swept arrows). */
@@ -114,21 +114,16 @@ export function creatureRadius(style: PieceStyle, s: number) {
 /** Distance between the caterpillar's beads, in cells. */
 export const BEAD = 0.27;
 const BEAD_RADIUS = 0.272;
-export const CANDY_RADIUS = 0.15;
+/** Before PIECE_SCALE. */
+export const CANDY_RADIUS = 0.17;
+/** The gumdrop at the tail, in cells. */
+export const CANDY_TAIL = 0.215;
 // Caterpillars are nearly round, pressed a little into the leaves.
 /** Felt cut-outs, in cells: half the strip's width, half its thickness, and the round tail. */
 export const CUTOUT = { half: 0.145, thick: 0.05, tail: 0.25 } as const;
-export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : style === 'cutout' ? CUTOUT.thick / CUTOUT.half : style === 'candy' ? 0.82 : style === 'neon' ? 0.45 : 0.78;
+export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : style === 'cutout' ? CUTOUT.thick / CUTOUT.half : style === 'candy' ? 0.92 : style === 'neon' ? 0.45 : 0.78;
 /** Neon tubes are slimmer than classic arrows, so the glow around them reads as light. */
 export const NEON_RADIUS = 0.12;
-/** Candy rope stripes: 0 on the base colour, 1 on a cream stripe. The stripes
- * spiral around the rope, softened at their edges so they don't alias. */
-export function candyStripe(s: number, ring: number, rings: number) {
-  const phase = s / 0.2 + ring / rings;
-  const f = phase - Math.floor(phase);
-  return ease((0.5 - Math.abs(f - 0.5) - 0.22) / 0.06);
-}
-
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
 const expressions = ['happy', 'worried', 'curious', 'sleepy', 'blink', 'laugh', 'surprised', 'wink', 'cheeky', 'yawn', 'grumpy', 'sad'] as const;
@@ -406,4 +401,40 @@ export function animatedFaceGeometry(style: Creature) {
     animatedFaces.set(style, geometry);
   }
   return geometry;
+}
+
+/** A plump boiled sweet in the shape of an arrowhead, in cells: rounded all over so light slides across it. */
+export function candyHead() {
+  // A small triangle swelled by a squashed ball: every point has an exact, smooth normal.
+  const corners = [[0, 0.3], [-0.235, -0.035], [0.235, -0.035]], round = 0.115, high = 0.115;
+  const pos: number[] = [], nor: number[] = [], idx: number[] = [], out: [number, number, number, number][] = [];
+  corners.forEach(([x, z], i) => {
+    // Sweep each corner from one side's outward direction to the next.
+    const facing = (a: number[], b: number[]) => Math.atan2(-(b[0] - a[0]), b[1] - a[1]);
+    const from = facing(corners[(i + 2) % 3], corners[i]);
+    let to = facing(corners[i], corners[(i + 1) % 3]);
+    while (to < from) to += Math.PI * 2;
+    for (let k = 0; k <= 6; k++) { const a = from + (to - from) * k / 6; out.push([x, z, Math.cos(a), Math.sin(a)]); }
+  });
+  const rings = 9, n = out.length;
+  for (let j = 0; j <= rings; j++) {
+    const t = (j / rings - 0.5) * Math.PI, c = Math.cos(t), s = Math.sin(t);
+    for (const [x, z, dx, dz] of out) {
+      pos.push(x + dx * c * round, s * high, z + dz * c * round);
+      const v = new THREE.Vector3(dx * c / round, s / high, dz * c / round).normalize();
+      nor.push(v.x, v.y, v.z);
+    }
+    if (j) for (let i = 0; i < n; i++) {
+      const a = (j - 1) * n + i, b = (j - 1) * n + (i + 1) % n;
+      idx.push(a, a + n, b, b, a + n, b + n);
+    }
+  }
+  // The flat top, and the bottom, which shows when an arrow flies off.
+  const top = rings * n;
+  for (let i = 1; i < n - 1; i++) idx.push(top, top + i + 1, top + i, 0, i, i + 1);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return shadeSkin(g);
 }

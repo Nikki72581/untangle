@@ -23,7 +23,7 @@ const GARDEN = ['#95b76b', '#c0d395', '#6a944b', '#d5c38c'];
 /** Drifting motes per cube surface [light, dark]: pollen, sugar, sawdust, snow. */
 const AMBIENT_TINTS: Partial<Record<MaterialId, [string, string]>> = {
   garden: ['#9fb06c', '#c0ce8d'],
-  icing: ['#e9a5b9', '#d99bb0'],
+  icing: ['#e3b46c', '#ffe3b0'],
   wood: ['#c9a06a', '#c4a47a'],
   frost: ['#a9c6d6', '#dbe9f2'],
   neon: ['#b9a6e6', '#9fe8ff'],

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PIECE_SCALE } from '../src/piece-motion.ts';
-import { creatureRadius, creatureThickness, skinTone, faceGeometry, animatedFaceGeometry, FACE_TARGETS, faceWeights, caterpillarHeadGeometry, candyStripe, hasFace, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE } from '../src/creatures.ts';
+import { candyHead, creatureRadius, creatureThickness, skinTone, faceGeometry, animatedFaceGeometry, FACE_TARGETS, faceWeights, caterpillarHeadGeometry, hasFace, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE } from '../src/creatures.ts';
 
 test('sculpted profiles are dimensional, tapered, and inside the cell', () => {
   assert.equal(creatureThickness('classic'), 0.2);
@@ -93,21 +93,9 @@ test('reduced motion suppresses idle animation but preserves gameplay expression
   }
 });
 
-test('candy stripes are bounded, spiral, and show both colours', () => {
-  let low = 1, high = 0;
-  for (let s = 0; s < 1; s += 0.01) {
-    for (let ring = 0; ring < 20; ring++) {
-      const t = candyStripe(s, ring, 20);
-      assert.ok(Number.isFinite(t) && t >= 0 && t <= 1);
-      low = Math.min(low, t); high = Math.max(high, t);
-    }
-  }
-  assert.equal(low, 0);
-  assert.equal(high, 1);
-  // Around the rope the stripe shifts, so it winds rather than forming rings.
-  assert.notEqual(candyStripe(0.05, 0, 20), candyStripe(0.05, 5, 20));
+test('only caterpillars have faces', () => {
   assert.ok(hasFace('caterpillar'));
-  assert.ok(!hasFace('candy') && !hasFace('classic'));
+  assert.ok(!hasFace('candy') && !hasFace('classic') && !hasFace('cutout'));
 });
 
 test('moods come at random: a crowd is mixed, mostly mid-expression or calm, and never in step', () => {
@@ -122,4 +110,18 @@ test('moods come at random: a crowd is mixed, mostly mid-expression or calm, and
   assert.ok(calm / total > 0.4 && calm / total < 0.85, String(calm / total));
   const one = new Set(Array.from({ length: 60 }, (_, i) => feeling(i * 4.6 + 2, 3)));
   assert.ok(one.size >= 6);
+});
+
+test('the boiled-sweet arrowhead is closed, faces outward and stays in its cell', () => {
+  const g = candyHead();
+  const p = g.getAttribute('position'), n = g.getAttribute('normal'), at = (a, i) => [a.getX(i), a.getY(i), a.getZ(i)];
+  for (let t = 0; t < g.index.count; t += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => at(p, g.index.getX(t + k)));
+    const u = b.map((v, k) => v - a[k]), v = c.map((w, k) => w - a[k]);
+    const face = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    if (Math.hypot(...face) < 1e-9) continue;
+    const normal = at(n, g.index.getX(t));
+    assert.ok(face.reduce((s, w, k) => s + w * normal[k], 0) > 0);
+  }
+  for (let i = 0; i < p.count; i++) assert.ok(at(p, i).every(v => Math.abs(v) < 0.46));
 });

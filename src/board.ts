@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Hedge, HEDGE_TINT } from './hedge';
-import { Cover, SHEET_STROKES, shadeHedge, shadeSheet } from './cover';
+import { shopLight } from './gloss';
+import { buildPearls } from './pearls';
+import { Cover, ROPE_STROKES, SHEET_STROKES, shadeHedge, shadeSheet } from './cover';
 import type { CoverPiece } from './cover';
 
 export type Theme = 'light' | 'dark';
@@ -22,17 +24,10 @@ const SURFACES = {
   frost: { light: ['#d7e9e8', '#a7c8cf', '#c3dfe0', '#f6ffff'], dark: ['#435c65', '#2d424c', '#69878e', '#a8c7c7'], roughness: 0.48 },
   // Neon: smoked glass. Near-black indigo in the dark so the tubes' light pools read; pale lilac glass in light mode.
   neon: { light: ['#e9e6f1', '#d6d0e4', '#e1dcec', '#f8f6fc'], dark: ['#15122a', '#0c0a19', '#1c1836', '#2b2552'], roughness: 0.42 },
-  icing: { light: ['#f9dde5', '#efc2cf', '#fbe9ee', '#fff7f9'], dark: ['#5a3f4b', '#47313b', '#6c4d5a', '#82606e'], roughness: 0.7 },
 };
-// Sprinkles on the icing; muted a little in the dark theme.
-const SPRINKLES = {
-  light: ['#f5a3b8', '#9fd3ea', '#f7cf7a', '#b9a3e3', '#9bd6b8', '#ffffff'],
-  dark: ['#b56b80', '#6c9cb1', '#b8975a', '#8a77ad', '#6f9e88', '#cdbfc4'],
-};
-
 // Procedural, opaque surface textures. Garden also adds a separate leaf mesh.
 // A fixed seed makes changing settings or themes visually consistent.
-function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, id: Exclude<MaterialId, 'paper'>, N: number) {
+function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, id: Exclude<MaterialId, 'paper' | 'icing'>, N: number) {
   const [base, shade, mid, light] = SURFACES[id][theme];
   let seed = 0x9e3779b9;
   const rand = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
@@ -62,22 +57,6 @@ function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, i
     const sheen = g.createLinearGradient(0, 0, size, size);
     sheen.addColorStop(0, light); sheen.addColorStop(.5, base); sheen.addColorStop(1, shade);
     g.globalAlpha = theme === 'dark' ? .55 : .5; g.fillStyle = sheen; g.fillRect(0, 0, size, size);
-  } else if (id === 'icing') {
-    // A soft swirl of lighter icing, then scattered rounded sprinkles.
-    for (let i = 0; i < 60; i++) {
-      const x = rand() * size, y = rand() * size, r = size * (0.03 + rand() * 0.06);
-      g.fillStyle = rand() < 0.5 ? light : mid; g.globalAlpha = 0.35;
-      g.beginPath(); g.ellipse(x, y, r, r * 0.6, rand() * Math.PI, 0, Math.PI * 2); g.fill();
-    }
-    const count = Math.min(2400, Math.max(260, N * N * 10));
-    const len = size / N * 0.16, width = Math.max(1.5, size / N * 0.055);
-    g.lineCap = 'round'; g.lineWidth = width; g.globalAlpha = theme === 'light' ? 0.9 : 0.75;
-    for (let i = 0; i < count; i++) {
-      const x = rand() * size, y = rand() * size, a = rand() * Math.PI;
-      g.strokeStyle = SPRINKLES[theme][Math.floor(rand() * SPRINKLES[theme].length)];
-      g.beginPath(); g.moveTo(x - Math.cos(a) * len / 2, y - Math.sin(a) * len / 2);
-      g.lineTo(x + Math.cos(a) * len / 2, y + Math.sin(a) * len / 2); g.stroke();
-    }
   } else {
     const count = id === 'stone' ? 850 : 420;
     for (let i = 0; i < count; i++) {
@@ -114,7 +93,7 @@ function ruledPaper(c: HTMLCanvasElement, g: CanvasRenderingContext2D, N: number
   return c;
 }
 
-function faceTexture(N: number, theme: Theme, grid: boolean, material: MaterialId) {
+function faceTexture(N: number, theme: Theme, grid: boolean, material: Exclude<MaterialId, 'icing'>) {
   const p = PALETTE[theme];
   const cell = Math.max(24, Math.min(64, Math.floor(2048 / N)));
   const c = document.createElement('canvas');
@@ -184,24 +163,27 @@ function foldedCard(N: number) {
   return g;
 }
 
-/** The notebook cube: ruled paper with a real grain, and soft shadows under the felt arrows. */
-let paperGrain: THREE.Texture | null = null;
-function notebookSheet(cover: Cover, depth: { value: number }) {
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
-  shadeSheet(mat, cover.uniforms, depth);
+/** A cube of paper or icing: soft shadows under the arrows, over a surface with real relief.
+ * `relief` is a picture in public/art that repeats `times` across each face. */
+const reliefs = new Map<string, THREE.Texture>();
+function sheetSurface(cover: Cover, depth: { value: number }, relief: string, times: number, roughness: number, grooves = false) {
+  const mat = new THREE.MeshStandardMaterial({ roughness, metalness: 0 });
+  shadeSheet(mat, cover.uniforms, depth, grooves);
   let gone = false;
   mat.addEventListener('dispose', () => { gone = true; mat.map?.dispose(); });
-  const apply = (grain: THREE.Texture) => {
+  const apply = (t: THREE.Texture) => {
     if (gone) return;
-    grain.repeat.setScalar(3);
-    mat.normalMap = grain;
+    mat.normalMap = t;
     mat.needsUpdate = true;
   };
-  if (paperGrain) apply(paperGrain);
-  else new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}art/classic/paper.webp`).then(t => {
+  const ready = reliefs.get(relief);
+  if (ready) apply(ready);
+  else new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}art/${relief}.webp`).then(t => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-    apply(paperGrain = t);
-  }, () => { /* offline before the art was ever fetched: smooth paper */ });
+    t.repeat.setScalar(times);
+    reliefs.set(relief, t);
+    apply(t);
+  }, () => { /* offline before the art was ever fetched: a smooth surface */ });
   return mat;
 }
 
@@ -257,11 +239,14 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
   let cover: Cover | null = null;
   let bed: THREE.MeshStandardMaterial | null = null;
   let sheet: THREE.MeshStandardMaterial | null = null;
+  let sheetOf: MaterialId | null = null;
+  let pearls: ReturnType<typeof buildPearls> | null = null;
   const sheetDepth = { value: 0.4 };
   const box = core.geometry;
   const disposeFoliage = () => {
     hedge?.dispose(); cover?.dispose(); bed?.dispose(); sheet?.dispose();
-    hedge = null; cover = null; bed = null; sheet = null;
+    if (pearls) { pearls.removeFromParent(); pearls.geometry.dispose(); pearls.material.dispose(); pearls.dispose(); }
+    hedge = null; cover = null; bed = null; sheet = null; sheetOf = null; pearls = null;
     core.material = mat;
     if (core.geometry !== box) { core.geometry.dispose(); core.geometry = box; }
   };
@@ -282,10 +267,11 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
       bed!.color.set(HEDGE_TINT[t]);
       cover!.uniforms.uGrid.value = showGrid ? 0.6 : 0;
     } else if (surface === 'paper') {
-      if (!sheet) {
+      if (!sheet || sheetOf !== 'paper') {
         disposeFoliage();
         cover = new Cover(N, SHEET_STROKES, 40);
-        sheet = notebookSheet(cover, sheetDepth);
+        sheet = sheetSurface(cover, sheetDepth, 'classic/paper', 3, 0.95);
+        sheetOf = 'paper';
         core.geometry = foldedCard(N);
       }
       sheet.map?.dispose();
@@ -295,9 +281,26 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
       sheet.emissive.set(t === 'light' ? '#3a3835' : '#000000');
       sheetDepth.value = t === 'light' ? 0.42 : 0.7;
       sheet.needsUpdate = true;
+    } else if (surface === 'icing') {
+      if (!sheet || sheetOf !== 'icing') {
+        disposeFoliage();
+        cover = new Cover(N, ROPE_STROKES, 40);
+        sheet = sheetSurface(cover, sheetDepth, 'candy/fondant', 1.4, 0.55, true);
+        sheet.envMap = shopLight();
+        sheet.envMapIntensity = 0.3;
+        sheetOf = 'icing';
+        pearls = buildPearls(N, shopLight());
+        foliage.add(pearls);
+      }
+      // Cream fondant in both themes, so every candy color shows; a little dimmer at night.
+      sheet.color.set(t === 'light' ? '#fbead8' : '#eedccb');
+      sheet.toneMapped = false;
+      sheetDepth.value = t === 'light' ? 0.5 : 0.55;
+      cover!.uniforms.uGrid.value = showGrid ? 0.3 : 0;
+      sheet.needsUpdate = true;
     } else disposeFoliage();
     core.material = bed ?? sheet ?? mat;
-    if (surface !== 'paper') {
+    if (surface !== 'paper' && surface !== 'icing') {
       mat.map?.dispose();
       mat.map = faceTexture(N, t, showGrid, surface);
       mat.roughness = SURFACES[surface].roughness;
@@ -310,7 +313,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
   setLook(theme, grid);
 
   const updateFoliage = (dt: number, points: readonly THREE.Vector3[], animate: boolean) => hedge?.update(dt, points, animate);
-  /** Shade the hedge or paper under the pieces. `light` points from the cube toward the light. */
+  /** Shade the hedge, paper or icing under the pieces. `light` points from the cube toward the light. */
   const updateCover = (pieces: readonly CoverPiece[], light: THREE.Vector3) => {
     if (!cover) return;
     cover.uniforms.uLight.value.copy(light);
