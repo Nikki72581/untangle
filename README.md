@@ -106,7 +106,7 @@ Import the GitHub repo at vercel.com/new; it detects Vite (build `npm run build`
 
 ## New graphics (2.0)
 
-Caterpillar Garden is the first theme in the 2.0 look. The hedge is a repeating picture of dense boxwood with its own light directions (`public/art/garden`, drawn by `docs/art/hedge.py`), under real 3D sprigs (`src/hedge.ts`). `src/cover.ts` keeps a small map of where the caterpillars lie, which presses down and shades the leaves beneath them. Caterpillars turn their heads to look at the player, upright from every side, and lean toward the way they will go; the head is always the front end. The pictures load only with this theme and are kept for offline play; without them the older painted moss shows instead.
+Caterpillar Garden is the first theme in the 2.0 look. The hedge is a repeating picture of dense boxwood with its own light directions (`public/art/garden`, drawn by `docs/art/hedge.py`), under real 3D sprigs (`src/hedge.ts`). `src/cover.ts` keeps a small map of where the caterpillars lie, which presses down and shades the leaves beneath them. Caterpillars turn their heads to look at the player, upright from every side, and lean toward the way they will go; the head is always the front end. Moods come at random and in each one's own time (happy, laughing, surprised, winking, cheeky, curious, sleepy, yawning, grumpy, sad), with a matching nod or tilt; Reduced Motion keeps them calm. The faces are the `POSES` table in `src/creatures.ts`. The pictures load only with this theme and are kept for offline play; without them the older painted moss shows instead.
 
 ## Daily puzzles and progress
 

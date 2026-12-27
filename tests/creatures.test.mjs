@@ -35,7 +35,7 @@ test('shared expression geometries have finite positions, normals and vertex col
   };
   validate(caterpillarHeadGeometry);
   for (const style of ['caterpillar']) {
-    for (const expression of ['calm', 'blink', 'worried', 'happy', 'curious', 'sleepy']) {
+    for (const expression of ['calm', ...FACE_TARGETS.slice(0, -4)]) {
       const geometry = faceGeometry(style, expression);
       validate(geometry);
       assert.equal(geometry, faceGeometry(style, expression));
@@ -65,17 +65,17 @@ test('shared morph targets match the base topology and really move the face', ()
 
 test('idle animation has staggered gaze, gentle moods, and natural blinks', () => {
   const seen = new Set();
-  for (let t = 0; t < 20; t += 0.01) {
+  for (let t = 0; t < 600; t += 0.02) {
     const w = faceWeights(t, 5, 'idle', true);
     for (const key of FACE_TARGETS) {
       assert.ok(Number.isFinite(w[key]) && w[key] >= 0 && w[key] <= 1);
       if (w[key] > 0.2) seen.add(key);
     }
-    assert.ok(w.happy + w.worried + w.curious + w.sleepy + w.blink <= 1.00001);
+    assert.ok(FACE_TARGETS.slice(0, -4).reduce((sum, key) => sum + w[key], 0) <= 1.00001);
     assert.equal(w.left * w.right, 0);
     assert.equal(w.up * w.down, 0);
   }
-  for (const key of ['happy', 'curious', 'sleepy', 'blink', 'left', 'right', 'up', 'down']) assert.ok(seen.has(key), key);
+  for (const key of FACE_TARGETS.filter(k => k !== 'worried')) assert.ok(seen.has(key), key);
   assert.notDeepEqual(faceWeights(3.1, 1, 'idle', true), faceWeights(3.1, 2, 'idle', true));
 });
 
@@ -101,4 +101,18 @@ test('candy stripes are bounded, spiral, and show both colours', () => {
   assert.notEqual(candyStripe(0.05, 0, 20), candyStripe(0.05, 5, 20));
   assert.ok(hasFace('caterpillar'));
   assert.ok(!hasFace('candy') && !hasFace('classic'));
+});
+
+test('moods come at random: a crowd is mixed, mostly mid-expression or calm, and never in step', () => {
+  const moods = FACE_TARGETS.slice(0, -4).filter(k => k !== 'blink');
+  const feeling = (t, id) => { const w = faceWeights(t, id, 'idle', true); return moods.find(k => w[k] > 0.5) ?? 'calm'; };
+  let calm = 0, total = 0;
+  for (let t = 3; t < 200; t += 7) {
+    const crowd = Array.from({ length: 40 }, (_, id) => feeling(t, id));
+    assert.ok(new Set(crowd).size >= 5, crowd.join());
+    calm += crowd.filter(m => m === 'calm').length; total += crowd.length;
+  }
+  assert.ok(calm / total > 0.4 && calm / total < 0.85, String(calm / total));
+  const one = new Set(Array.from({ length: 60 }, (_, i) => feeling(i * 4.6 + 2, 3)));
+  assert.ok(one.size >= 6);
 });

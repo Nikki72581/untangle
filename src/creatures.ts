@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export type PieceStyle = 'classic' | 'caterpillar' | 'candy' | 'neon';
 /** Round, vertex-shaded bodies (as opposed to the flat swept arrows). */
 export const isRound = (style: PieceStyle) => style === 'caterpillar' || style === 'candy';
-export type Expression = 'calm' | 'blink' | 'worried' | 'happy' | 'curious' | 'sleepy';
+export type Expression = 'calm' | typeof expressions[number];
 type Creature = 'caterpillar';
 export const hasFace = (style: PieceStyle): style is Creature => style === 'caterpillar';
 
@@ -125,27 +125,44 @@ export function candyStripe(s: number, ring: number, rings: number) {
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
-const expressions = ['happy', 'worried', 'curious', 'sleepy', 'blink'] as const;
+const expressions = ['happy', 'worried', 'curious', 'sleepy', 'blink', 'laugh', 'surprised', 'wink', 'cheeky', 'yawn', 'grumpy', 'sad'] as const;
+/** What an idle caterpillar may feel next. Listed more often means it comes up more often. */
+const MOODS = [
+  'happy', 'happy', 'happy', 'laugh', 'laugh', 'surprised', 'surprised', 'wink', 'wink', 'cheeky', 'cheeky',
+  'curious', 'curious', 'sleepy', 'yawn', 'grumpy', 'sad',
+] as const;
+/** Each caterpillar has a new chance at a mood this often, in seconds. */
+const MOOD_EVERY = 4.6;
+/** Successes and bumps get a mix of reactions, so a crowd doesn't move as one. */
+const CHEERS = ['happy', 'laugh', 'wink'] as const;
+const OUCHES = ['worried', 'surprised', 'grumpy'] as const;
+/** A repeatable random number from 0 to 1. */
+function chance(a: number, b: number) {
+  let h = (Math.imul(a + 1, 374761393) ^ Math.imul(b + 7, 668265263)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 export const FACE_TARGETS = [...expressions, 'left', 'right', 'up', 'down'] as const;
 export type FaceTarget = typeof FACE_TARGETS[number];
 export type FaceWeights = Record<FaceTarget, number>;
 export type FaceActivity = 'idle' | 'exiting' | 'bump' | 'hint';
 
 export function faceWeights(clock: number, id: number, activity: FaceActivity, animate: boolean): FaceWeights {
-  const weights: FaceWeights = { happy: 0, worried: 0, curious: 0, sleepy: 0, blink: 0, left: 0, right: 0, up: 0, down: 0 };
-  if (activity === 'exiting') weights.happy = 1;
-  else if (activity === 'bump') weights.worried = 1;
+  const weights = Object.fromEntries(FACE_TARGETS.map(target => [target, 0])) as FaceWeights;
+  if (activity === 'exiting') weights[animate ? CHEERS[id % CHEERS.length] : 'happy'] = 1;
+  else if (activity === 'bump') weights[animate ? OUCHES[id % OUCHES.length] : 'worried'] = 1;
   else if (activity === 'hint') weights.curious = 1;
   if (!animate) return weights;
   const seed = id * 1.61803398875;
   const t = clock + seed;
   if (activity === 'idle') {
-    // Long, gentle moods with different timing per creature.
-    const mood = ((t % 17) + 17) % 17;
-    const pulse = (a: number, b: number) => ease((mood - a) / 0.7) * ease((b - mood) / 0.7);
-    weights.curious = pulse(2, 5);
-    weights.happy = 0.75 * pulse(7, 10);
-    weights.sleepy = 0.65 * pulse(12, 15);
+    // Now and then a mood comes over it, at random and in its own time, and passes.
+    const turn = Math.floor(t / MOOD_EVERY), since = t - turn * MOOD_EVERY;
+    if (chance(id, turn * 4) < 0.62) {
+      const mood = MOODS[Math.floor(chance(id, turn * 4 + 1) * MOODS.length)];
+      const from = 0.2 + chance(id, turn * 4 + 2) * 1.2, to = from + 1.7 + chance(id, turn * 4 + 3) * 1.2;
+      weights[mood] = ease((since - from) / 0.28) * ease((to - since) / 0.4);
+    }
   }
   const period = 3.8 + (id % 7) * 0.27;
   const blinkPhase = ((t % period) + period) % period;
@@ -159,7 +176,7 @@ export function faceWeights(clock: number, id: number, activity: FaceActivity, a
   const mix = ease((gazePhase - step) / 0.24);
   const gx = (n: number) => Math.sin(n * 2.39 + seed * 0.37);
   const gy = (n: number) => Math.cos(n * 1.73 + seed * 0.21) * 0.62;
-  const strength = (1 - blink) * (1 - weights.sleepy * 0.65) * (activity === 'exiting' ? 0.15 : activity === 'bump' ? 0.3 : 0.9);
+  const strength = (1 - blink) * (1 - weights.sleepy * 0.65) * (1 - weights.laugh) * (1 - weights.yawn) * (1 - weights.wink * 0.7) * (activity === 'exiting' ? 0.15 : activity === 'bump' ? 0.3 : 0.9);
   const x = (gx(step - 1) * (1 - mix) + gx(step) * mix) * strength;
   const y = (gy(step - 1) * (1 - mix) + gy(step) * mix) * strength;
   weights.left = Math.max(0, -x); weights.right = Math.max(0, x);
@@ -175,7 +192,51 @@ function surface(style: Creature, x: number, y: number, z = 1, lift = 0) {
     vec(d.x / scale[0], d.y / scale[1], d.z / scale[2]).normalize(), lift);
 }
 
+/** The nods and tilts that go with a mood, in radians. */
+export function headGesture(w: FaceWeights, clock: number, id: number) {
+  const side = id % 2 ? 1 : -1, giggle = Math.sin(clock * 15) * w.laugh;
+  return {
+    roll: side * (0.2 * w.curious + 0.15 * w.wink + 0.18 * w.cheeky) + 0.05 * giggle,
+    nod: 0.17 * w.sad + 0.12 * w.grumpy + 0.12 * w.sleepy - 0.12 * w.surprised - 0.2 * w.yawn + 0.07 * giggle,
+  };
+}
+
 type Pose = Expression | 'left' | 'right' | 'up' | 'down';
+/** How each pose shapes the face. Eyes are [left, right] as we see them. */
+interface PoseShape {
+  /** Eye height, or 0 for a shut eye drawn as a curve. */
+  eyes: [number, number];
+  /** How far the curve of a shut eye arches up. */
+  arch: number;
+  tilt: number;
+  brow: number;
+  /** Positive: worried brows. Negative: cross ones. */
+  slant: number;
+  width: number;
+  opening: number;
+  /** Positive: a smile. Negative: a frown. */
+  smile: number;
+  /** One corner of the mouth higher than the other. */
+  lean: number;
+  tongue: boolean;
+  /** How far the tongue pokes out below the mouth. */
+  poke: number;
+}
+const CALM: PoseShape = { eyes: [1, 1], arch: 0.026, tilt: 0, brow: 0, slant: -0.006, width: 0.33, opening: 0.2, smile: 0.17, lean: 0, tongue: true, poke: 0 };
+const POSES: Partial<Record<Pose, Partial<PoseShape>>> = {
+  blink: { eyes: [0, 0], brow: -0.016 },
+  happy: { eyes: [0.83, 0.83], tilt: 0.08, brow: 0.014, width: 0.38, opening: 0.34, smile: 0.2 },
+  worried: { eyes: [1.04, 1.04], tilt: -0.15, brow: 0.022, slant: 0.022, width: 0.13, opening: 0.2, smile: 0, tongue: false },
+  curious: { eyes: [0.94, 1.08], tilt: 0.05, brow: 0.028, width: 0.26, opening: 0.07, smile: 0.12, lean: 0.045, tongue: false },
+  sleepy: { eyes: [0.62, 0.62], brow: -0.016, width: 0.2, opening: 0.05, smile: 0.07, tongue: false },
+  laugh: { eyes: [0, 0], arch: 0.07, brow: 0.024, width: 0.44, opening: 0.5, smile: 0.16 },
+  surprised: { eyes: [1.2, 1.2], brow: 0.06, width: 0.15, opening: 0.34, smile: -0.02, tongue: false },
+  wink: { eyes: [1, 0], arch: 0.055, brow: 0.012, width: 0.36, opening: 0.2, smile: 0.19, lean: 0.06 },
+  cheeky: { eyes: [1.04, 0.72], brow: 0.02, width: 0.36, opening: 0.12, smile: 0.17, poke: 0.3 },
+  yawn: { eyes: [0, 0], arch: -0.03, brow: 0.03, slant: 0.012, width: 0.22, opening: 0.62, smile: 0, tongue: true },
+  grumpy: { eyes: [0.72, 0.72], tilt: 0.12, brow: -0.03, slant: -0.045, width: 0.24, opening: 0.055, smile: -0.12, tongue: false },
+  sad: { eyes: [0.86, 0.86], tilt: -0.16, brow: 0.016, slant: 0.034, width: 0.2, opening: 0.055, smile: -0.1, tongue: false },
+};
 const faces = new Map<string, THREE.BufferGeometry>();
 
 /** All poses deliberately have identical topology. Shared morph targets make
@@ -209,23 +270,23 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
   const tube = (points: THREE.Vector3[], radius: number, color: string) =>
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 6, radius, 5, false), color);
 
+  const shape: PoseShape = { ...CALM, ...POSES[pose] };
   const ink = '#3a2023', lid = '#4a2c2c';
   // A single soft iris/pupil surface, no stacked rings or decorative eye lines.
   const gazeX = pose === 'left' ? -0.22 : pose === 'right' ? 0.22 : 0;
   const gazeY = pose === 'up' ? 0.18 : pose === 'down' ? -0.18 : 0;
   for (const side of [-1, 1]) {
-    const blink = pose === 'blink';
-    const close = blink ? 0.035 : pose === 'sleepy' ? 0.67 : pose === 'happy' ? 0.83
-      : pose === 'curious' ? (side === 1 ? 1.08 : 0.94) : pose === 'worried' ? 1.04 : 1;
+    const height = shape.eyes[side < 0 ? 0 : 1], shut = height === 0;
+    const close = shut ? 0.035 : height;
     const normal = vec(side * 0.3, 0.14, 0.94).normalize();
     const right = vec(1, 0, 0).addScaledVector(normal, -normal.x).normalize();
     const up = new THREE.Vector3().crossVectors(normal, right).normalize();
-    const tilt = side * (pose === 'worried' ? -0.15 : pose === 'happy' ? 0.08 : pose === 'curious' ? 0.05 : 0);
+    const tilt = side * shape.tilt;
     right.applyAxisAngle(normal, tilt); up.applyAxisAngle(normal, tilt);
     const center = surface(style, side * 0.4, 0.2, 0.92, -0.016);
     const rx = 0.106, ry = 0.128, rz = 0.05;
-    const sink = blink ? -0.045 : 0;
-    const depthScale = blink ? 0.12 : 1;
+    const sink = shut ? -0.045 : 0;
+    const depthScale = shut ? 0.12 : 1;
     const at = (x: number, y: number, z: number) => center.clone().addScaledVector(right, x)
       .addScaledVector(up, y * close).addScaledVector(normal, z * depthScale + sink);
     const sclera = new THREE.SphereGeometry(1, 20, 12);
@@ -271,15 +332,13 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
     oval(capPoint(-0.22, 0.34, 0.0038), vec(0.027, 0.032 * close, 0.004 * depthScale), '#ffffff', normal, 5);
     oval(capPoint(0.22, -0.26, 0.0038), vec(0.012, 0.014 * close, 0.004 * depthScale), '#ffffff', normal, 5);
     // A small brow, close to the eye, that lifts and tilts with the mood.
-    const lift = pose === 'curious' ? 0.028 : pose === 'worried' ? 0.022 : pose === 'happy' ? 0.014 : pose === 'sleepy' || blink ? -0.016 : 0;
-    const slant = pose === 'worried' ? 0.022 : -0.006;
-    const browAt = (x: number, y: number) => surface(style, side * 0.4 + x, 0.62 + (y + lift - side * x / 0.17 * slant) * 2.4, 0.92, 0.004);
+    const browAt = (x: number, y: number) => surface(style, side * 0.4 + x, 0.62 + (y + shape.brow - side * x / 0.17 * shape.slant) * 2.4, 0.92, 0.004);
     tube([browAt(-0.17, -0.012), browAt(0, 0.018), browAt(0.17, -0.012)], 0.0105, ink);
-    // A small closed-eye smile appears ONLY during a blink; the curve is
+    // A small closed-eye smile appears ONLY when that eye is shut; the curve is
     // otherwise buried in the head. No upper outline or floating eyebrow.
     const lidAt = (x: number, y: number) => center.clone().addScaledVector(right, x)
-      .addScaledVector(up, y).addScaledVector(normal, blink ? 0.03 : -0.075);
-    tube([lidAt(-0.08, 0), lidAt(0, 0.026), lidAt(0.08, 0)], 0.0105, lid);
+      .addScaledVector(up, y).addScaledVector(normal, shut ? 0.03 : -0.075);
+    tube([lidAt(-0.08, -shape.arch / 3), lidAt(0, shape.arch), lidAt(0.08, -shape.arch / 3)], 0.016, lid);
 
     // Rosy cheeks, low and to the sides.
     oval(surface(style, side * 0.8, -0.24, 0.85, 0.004), vec(0.05, 0.034, 0.009),
@@ -291,22 +350,21 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
   const mouth = (tongue: boolean) => {
     const cols = 16, rows = 3;
     const pos: number[] = [], idx: number[] = [];
-    const worried = pose === 'worried', happy = pose === 'happy', curious = pose === 'curious', sleepy = pose === 'sleepy';
-    const width = worried ? 0.13 : happy ? 0.38 : curious ? 0.26 : sleepy ? 0.2 : 0.33;
-    const opening = worried ? 0.2 : happy ? 0.34 : curious ? 0.07 : sleepy ? 0.05 : 0.2;
-    const smile = worried ? 0 : happy ? 0.2 : curious ? 0.12 : sleepy ? 0.07 : 0.17;
-    const open = happy || pose === 'calm' || pose === 'left' || pose === 'right' || pose === 'up' || pose === 'down';
+    const { width, opening, smile, lean, tongue: open, poke } = shape;
     for (let j = 0; j <= rows; j++) {
       for (let i = 0; i <= cols; i++) {
         const u = i / cols * 2 - 1;
         const x = u * width * (tongue ? (open ? 0.6 : 0.001) : 1);
         const a = x / width;
         const envelope = Math.sqrt(Math.max(0.0001, 1 - a * a));
-        const mid = -0.2 - smile * (1 - a * a) + (curious ? 0.045 * a : 0);
+        const mid = -0.2 - smile * (1 - a * a) + lean * a;
         const half = opening * 0.5 * envelope;
         const v = j / rows;
-        const y = tongue ? mid - half * 0.75 + (v - 0.5) * half * (open ? 0.7 : 0.001) * Math.sqrt(Math.max(0.0001, 1 - u * u)) : mid + (2 * v - 1) * half;
-        const p = surface(style, x, y, 1, tongue ? (open ? 0.011 : -0.014) : 0.007);
+        const round = Math.sqrt(Math.max(0.0001, 1 - u * u));
+        const y = !tongue ? mid + (2 * v - 1) * half
+          : poke ? mid - (1 - v) * poke * round
+          : mid - half * 0.75 + (v - 0.5) * half * (open ? 0.7 : 0.001) * round;
+        const p = surface(style, x, y, 1, tongue ? (poke ? 0.02 : open ? 0.011 : -0.014) : 0.007);
         pos.push(p.x, p.y, p.z);
       }
     }

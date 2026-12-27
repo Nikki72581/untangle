@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
 import type { CoverPath } from './cover';
-import { HEAD_PLACEMENT, CANDY_RADIUS, isRound, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, hasFace, shadeSkin, skinTone } from './creatures';
-import type { PieceStyle, FaceActivity } from './creatures';
+import { HEAD_PLACEMENT, CANDY_RADIUS, isRound, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, headGesture, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, hasFace, shadeSkin, skinTone } from './creatures';
+import type { PieceStyle, FaceActivity, FaceWeights } from './creatures';
 import { PIECE_SCALE, ARROW_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
 const LIFT = 0.07; // how far the arrow's centre line sits above the cube face
@@ -71,7 +71,7 @@ function glowMap() {
 const WHITE = new THREE.Color('#ffffff');
 const NEON_TMP = new THREE.Color();
 const GLOW_TAN = new THREE.Vector3();
-const LOOK_BASIS = new THREE.Matrix4(), LOOK_TURN = new THREE.Quaternion();
+const LOOK_BASIS = new THREE.Matrix4(), LOOK_TURN = new THREE.Quaternion(), LOOK_NOD = new THREE.Euler();
 const LOOK_OUT = new THREE.Vector3(), LOOK_AHEAD = new THREE.Vector3(), LOOK_TO = new THREE.Vector3(), LOOK_RIGHT = new THREE.Vector3(), LOOK_UP = new THREE.Vector3();
 // A chunky, rounded arrow tip, like a pressed sweet. It shares the rope's
 // vertex-colour shading so it matches the body.
@@ -177,6 +177,8 @@ export class ArrowView {
   private face: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial> | null = null;
   private style: PieceStyle = 'classic';
   private faceClock = 0;
+  private roll = 0;
+  private nod = 0;
   private mat: THREE.MeshPhysicalMaterial;
   private base: THREE.Color;
   private count: number;
@@ -205,7 +207,8 @@ export class ArrowView {
     this.look.add(this.head);
     this.headRig.add(this.look);
     this.group.add(this.body, this.tail, this.headRig);
-    this.faceClock = 0;
+    // Start at a random moment, so moods differ from one game to the next.
+    this.faceClock = Math.random() * 5000;
     this.glowPhase = (def.id * 2.399) % (Math.PI * 2);
     if (style === 'classic') this.layout();
     else this.setStyle(style);
@@ -573,8 +576,11 @@ export class ArrowView {
       for (let i = 0; i < FACE_TARGETS.length; i++) {
         const target = FACE_TARGETS[i];
         const blend = animate ? 1 - Math.exp(-dt * (target === 'blink' ? 38 : 18)) : 1;
-        influences[i] = THREE.MathUtils.lerp(influences[i], weights[target], blend);
+        influences[i] = weights[target] = THREE.MathUtils.lerp(influences[i], weights[target], blend);
       }
+      const gesture = headGesture(weights as FaceWeights, this.faceClock, this.def.id);
+      this.roll = animate ? gesture.roll : 0;
+      this.nod = animate ? gesture.nod : 0;
     }
     this.face.material.opacity = this.mat.opacity;
   }
@@ -789,7 +795,8 @@ export class ArrowView {
     if (right.lengthSq() < 1e-4) return;
     right.normalize();
     basis.makeBasis(right, LOOK_UP.crossVectors(to, right), to);
-    this.look.quaternion.copy(this.headRig.quaternion).invert().multiply(LOOK_TURN.setFromRotationMatrix(basis));
+    this.look.quaternion.copy(this.headRig.quaternion).invert().multiply(LOOK_TURN.setFromRotationMatrix(basis))
+      .multiply(LOOK_TURN.setFromEuler(LOOK_NOD.set(this.nod, 0, this.roll)));
   }
 
   get id() { return this.def.id; }
