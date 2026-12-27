@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** How the puzzle pieces are drawn. Chosen by the theme (src/themes.ts).
- * Classic: flat arrows. Cutout: arrows cut from thick felt, with a round tail.
- * Painted: the same shape in smooth painted wood. Carved: the same in flecked stone. Caterpillar: sculpted creatures with faces.
+ * Classic: flat arrows. Cutout: arrows cut from thick colored card.
+ * Painted: the same with a round tail, in smooth painted wood. Carved: the same in flecked stone. Caterpillar: sculpted creatures with faces.
  * Candy: round, glossy candy ropes with a cream stripe winding round, a gumdrop tail and a boiled-sweet tip.
  * Neon: bent glass tubes, lit from inside, that throw their color across the cube. */
 export type PieceStyle = 'classic' | 'cutout' | 'painted' | 'carved' | 'caterpillar' | 'candy' | 'neon';
-/** Flat shapes cut from a sheet, with a round tail and a broad head. */
+/** Flat shapes cut from a sheet, with a broad head. */
 export const isCutout = (style: PieceStyle) => style === 'cutout' || style === 'painted' || style === 'carved';
 /** Round, vertex-shaded bodies (as opposed to the flat swept arrows). */
 export const isRound = (style: PieceStyle) => style === 'caterpillar' || style === 'candy';
@@ -122,7 +122,7 @@ export const CANDY_RADIUS = 0.17;
 /** The gumdrop at the tail, in cells. */
 export const CANDY_TAIL = 0.215;
 // Caterpillars are nearly round, pressed a little into the leaves.
-/** Cut-outs, in cells: half the strip's width, half its thickness, and the round tail. */
+/** Cut-outs, in cells: half the strip's width, half its thickness, and the round tail that painted and carved ones have. */
 export const CUTOUT = { half: 0.145, thick: 0.05, tail: 0.25 } as const;
 export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : isCutout(style) ? CUTOUT.thick / CUTOUT.half : style === 'candy' ? 0.92 : style === 'neon' ? 0.5 : 0.78;
 /** Neon tubes are slimmer than classic arrows, so the glow around them reads as light. */

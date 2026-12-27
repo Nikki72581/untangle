@@ -29,8 +29,8 @@ function arrowHead(depth: number, bevel: number, segments: number) {
 }
 const headGeo = arrowHead(0.05, 0.016, 2);
 
-/** Give a flat cut-out picture coordinates in cells, so its felt matches the strip's. */
-function feltCoords(g: THREE.BufferGeometry) {
+/** Give a flat cut-out picture coordinates in cells, so its grain matches the strip's. */
+function grainCoords(g: THREE.BufferGeometry) {
   const p = g.getAttribute('position');
   const uv = new Float32Array(p.count * 2);
   for (let i = 0; i < p.count; i++) uv.set([p.getX(i) + p.getY(i), p.getZ(i)], i * 2);
@@ -38,13 +38,13 @@ function feltCoords(g: THREE.BufferGeometry) {
   return g;
 }
 const CUTOUT_BEVEL = 0.022;
-/** Lay a drawn shape flat, as thick as the felt strip and centred on it. */
+/** Lay a drawn shape flat, as thick as the strip and centred on it. */
 function cutout(shape: THREE.Shape) {
   const depth = (CUTOUT.thick - CUTOUT_BEVEL) * 2;
   const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: CUTOUT_BEVEL, bevelSize: CUTOUT_BEVEL, bevelOffset: -CUTOUT_BEVEL, bevelSegments: 3, curveSegments: 20 });
   g.rotateX(Math.PI / 2);
   g.translate(0, depth / 2, 0);
-  return feltCoords(g);
+  return grainCoords(g);
 }
 /** A broad arrowhead with softly rounded corners, pointing +Y. */
 function roundedHead(tip: number, half: number, back: number, r: number) {
@@ -61,6 +61,8 @@ function roundedHead(tip: number, half: number, back: number, r: number) {
 }
 const cutoutHeadGeo = cutout(roundedHead(0.45, 0.36, -0.1, 0.07));
 const cutoutTailGeo = cutout(new THREE.Shape().absarc(0, 0, CUTOUT.tail, 0, Math.PI * 2, false));
+/** A plain rounded end, for card. */
+const cardTailGeo = cutout(new THREE.Shape().absarc(0, 0, CUTOUT.half, 0, Math.PI * 2, false));
 /** How far a neon tube's glass curves in from its outline before it's flat, in cells, and how high. */
 const NEON_RIM = 0.07, NEON_CURVE = 0.036;
 /** A flat glass shape with rounded sides. `aDeep` runs from 0 at its outline to 1 just inside the rim. */
@@ -88,7 +90,7 @@ const CUTOUT_RING = Array.from({ length: 16 }, (_, j) => {
   const c = Math.cos(t), s = Math.sin(t);
   return [sx * (CUTOUT.half - CUTOUT_BEVEL) + c * CUTOUT_BEVEL, sy * (CUTOUT.thick - CUTOUT_BEVEL) + s * CUTOUT_BEVEL, c, s];
 });
-/** Felt fibers, painted grain or flecks of stone, shared by every arrow and loaded the first time they're needed. */
+/** Paper or painted grain or flecks of stone, shared by every arrow and loaded the first time they're needed. */
 type Skin = { normalMap: THREE.Texture; map: THREE.Texture | null };
 const skins = new Map<PieceStyle, Promise<Skin>>();
 function loadSkin(style: PieceStyle) {
@@ -102,9 +104,8 @@ function loadSkin(style: PieceStyle) {
   if (!skin) {
     const both = (normal: string, tone: string, repeat: [number, number]) =>
       Promise.all([load(normal, repeat), load(tone, repeat)]).then(([normalMap, map]) => ({ normalMap, map }));
-    skin = style === 'cutout' ? both('classic/felt', 'classic/felt-tone', [0.9, 0.9])
-      : style === 'carved' ? both('zen/chisel', 'zen/speckle', [0.62, 0.62])
-      : load('cabin/paint', [0.7, 0.7]).then(normalMap => ({ normalMap, map: null }));
+    skin = style === 'carved' ? both('zen/chisel', 'zen/speckle', [0.62, 0.62])
+      : (style === 'cutout' ? load('classic/paper', [0.45, 0.45]) : load('cabin/paint', [0.7, 0.7])).then(normalMap => ({ normalMap, map: null }));
     skins.set(style, skin);
   }
   return skin;
@@ -446,7 +447,7 @@ export class ArrowView {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
     if (isCutout(this.style)) {
-      // Felt runs along the strip and moves with it. Across: the outline, unrolled.
+      // The grain runs along the strip and moves with it. Across: the outline, unrolled.
       const uv = new Float32Array(this.count * this.rings * 2);
       for (let i = 0; i < this.count; i++) for (let j = 0; j < this.rings; j++) {
         const [x, y] = CUTOUT_RING[j];
@@ -546,7 +547,7 @@ export class ArrowView {
         else if (this.style === 'candy') this.tail.scale.set(CANDY_TAIL, CANDY_TAIL * 0.72, CANDY_TAIL);
         else this.tail.scale.set(radius, radius * flat, radius);
         // The tail disc and head sit a hair proud of the strip, so their tops don't flicker into it.
-        this.tail.position.copy(smp.pos).addScaledVector(up, cut || this.style === 'neon' ? 0.006 : 0);
+        this.tail.position.copy(smp.pos).addScaledVector(up, this.style === 'cutout' ? 0.001 : cut || this.style === 'neon' ? 0.006 : 0);
         this.tail.quaternion.setFromUnitVectors(UP, up);
       }
     }
@@ -663,7 +664,7 @@ export class ArrowView {
     this.mat.vertexColors = round;
     this.mat.needsUpdate = true;
     applyFinish(this.mat, style);
-    this.tail.geometry = isCutout(style) ? cutoutTailGeo : style === 'neon' ? neonTailGeo : style === 'candy' ? candyTailGeo : sphereGeo;
+    this.tail.geometry = style === 'cutout' ? cardTailGeo : isCutout(style) ? cutoutTailGeo : style === 'neon' ? neonTailGeo : style === 'candy' ? candyTailGeo : sphereGeo;
     this.setSkin(style);
     this.setHalo(style === 'neon');
     this.paint();
@@ -949,7 +950,7 @@ export class ArrowView {
       const path = paths[paths.length - 1];
       path.points.push([p[(a + 1) % 3] + N / 2, p[(a + 2) % 3] + N / 2]);
       if (isCutout(this.style) || this.style === 'candy' || this.style === 'neon') {
-        if (i === 0) path.tail = this.style === 'candy' ? CANDY_TAIL - 0.02 : this.style === 'neon' ? NEON_TAIL : CUTOUT.tail;
+        if (i === 0) path.tail = this.style === 'candy' ? CANDY_TAIL - 0.02 : this.style === 'neon' ? NEON_TAIL : this.style === 'cutout' ? CUTOUT.half : CUTOUT.tail;
         if (i === count) {
           const t = this.sample(Math.max(0, distance - 0.01)).tan, d = [t.x, t.y, t.z];
           path.tip = [d[(a + 1) % 3], d[(a + 2) % 3]];
