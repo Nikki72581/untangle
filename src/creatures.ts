@@ -22,7 +22,10 @@ export function skinTone(up: number, detail = 0): [number, number, number] {
   return [value + belly * 0.12, value + belly * 0.055, value - belly * 0.035];
 }
 
-/** Before PIECE_SCALE, like everything else on the head. */
+/** Relative to PIECE_SCALE: keep the garden creatures within their cells while
+ * retaining the full puzzle path and its generous tap target. */
+export const CATERPILLAR_SCALE = 0.76;
+/** Before the head rig's scale, like everything else on the head. */
 export const HEAD_RADIUS = 0.39;
 /** Where each creature's head sits on its face rig (+Z out of the face, +Y the top of the head). */
 export const HEAD_PLACEMENT = {
@@ -84,10 +87,10 @@ function headGeometry(style: Creature) {
   // Feelers with round tips, in the caterpillar's own color.
   const parts: THREE.BufferGeometry[] = [geometry];
   for (const side of [-1, 1]) {
-    const curve = new THREE.CatmullRomCurve3([vec(side * 0.3, 0.86, -0.05), vec(side * 0.34, 1.18, -0.06), vec(side * 0.47, 1.42, 0), vec(side * 0.62, 1.5, 0.05)]);
-    parts.push(new THREE.TubeGeometry(curve, 7, 0.062, 6, false));
-    const tip = new THREE.SphereGeometry(0.125, 10, 7);
-    tip.translate(side * 0.64, 1.51, 0.05);
+    const curve = new THREE.CatmullRomCurve3([vec(side * 0.31, 0.86, -0.05), vec(side * 0.34, 1.08, -0.06), vec(side * 0.44, 1.26, 0), vec(side * 0.55, 1.32, 0.05)]);
+    parts.push(new THREE.TubeGeometry(curve, 7, 0.052, 6, false));
+    const tip = new THREE.SphereGeometry(0.105, 10, 7);
+    tip.translate(side * 0.55, 1.32, 0.05);
     parts.push(tip);
   }
   const merged = mergeGeometries(parts);
@@ -103,12 +106,12 @@ export function creatureRadius(style: PieceStyle, s: number) {
   if (style === 'neon') return NEON_RADIUS;
   if (style === 'candy') return CANDY_RADIUS;
   // A row of round beads, smaller toward the tail.
-  const t = Math.min(1, Math.max(0, s) / 0.9);
+  const t = Math.min(1, Math.max(0, s) / 0.72);
   const off = Math.abs(s / BEAD - Math.round(s / BEAD)) * BEAD;
-  return BEAD_RADIUS * Math.sqrt(1 - (off / 0.21) ** 2) * (0.7 + 0.3 * t * t * (3 - 2 * t));
+  return BEAD_RADIUS * Math.sqrt(1 - (off / (BEAD * 0.65)) ** 2) * (0.7 + 0.3 * t * t * (3 - 2 * t));
 }
 /** Distance between the caterpillar's beads, in cells. */
-export const BEAD = 0.33;
+export const BEAD = 0.27;
 const BEAD_RADIUS = 0.272;
 export const CANDY_RADIUS = 0.15;
 // Caterpillars are nearly round, pressed a little into the leaves.
@@ -209,21 +212,21 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
   const tube = (points: THREE.Vector3[], radius: number, color: string) =>
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 6, radius, 5, false), color);
 
-  const ink = '#3a2023', lid = '#4a2c2c';
+  const ink = '#44292d', lid = '#50343a';
   // A single soft iris/pupil surface, no stacked rings or decorative eye lines.
-  const gazeX = pose === 'left' ? -0.22 : pose === 'right' ? 0.22 : 0;
-  const gazeY = pose === 'up' ? 0.18 : pose === 'down' ? -0.18 : 0;
+  const gazeX = pose === 'left' ? -0.16 : pose === 'right' ? 0.16 : 0;
+  const gazeY = pose === 'up' ? 0.15 : pose === 'down' ? -0.15 : 0;
   for (const side of [-1, 1]) {
     const blink = pose === 'blink';
-    const close = blink ? 0.035 : pose === 'sleepy' ? 0.67 : pose === 'happy' ? 0.83
-      : pose === 'curious' ? (side === 1 ? 1.08 : 0.94) : pose === 'worried' ? 1.04 : 1;
+    const close = blink ? 0.035 : pose === 'sleepy' ? 0.62 : pose === 'happy' ? 0.77
+      : pose === 'curious' ? (side === 1 ? 1.12 : 0.92) : pose === 'worried' ? 1.08 : 1;
     const normal = vec(side * 0.3, 0.14, 0.94).normalize();
     const right = vec(1, 0, 0).addScaledVector(normal, -normal.x).normalize();
     const up = new THREE.Vector3().crossVectors(normal, right).normalize();
-    const tilt = side * (pose === 'worried' ? -0.15 : pose === 'happy' ? 0.08 : pose === 'curious' ? 0.05 : 0);
+    const tilt = side * (pose === 'worried' ? -0.19 : pose === 'happy' ? 0.10 : pose === 'curious' ? 0.05 : 0);
     right.applyAxisAngle(normal, tilt); up.applyAxisAngle(normal, tilt);
-    const center = surface(style, side * 0.4, 0.2, 0.92, -0.016);
-    const rx = 0.106, ry = 0.128, rz = 0.05;
+    const center = surface(style, side * 0.39, 0.18, 0.92, -0.016);
+    const rx = 0.108, ry = 0.119, rz = 0.041;
     const sink = blink ? -0.045 : 0;
     const depthScale = blink ? 0.12 : 1;
     const at = (x: number, y: number, z: number) => center.clone().addScaledVector(right, x)
@@ -233,7 +236,7 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
     sclera.applyMatrix4(new THREE.Matrix4().makeBasis(right, up, normal));
     const origin = at(0, 0, 0);
     sclera.translate(origin.x, origin.y, origin.z);
-    add(sclera, '#ffffff');
+    add(sclera, '#fff8ed');
 
     // Project the colored cap onto the same ellipsoid as the white. The
     // gradient makes the pupil and iris read as one warm, glossy feature.
@@ -243,18 +246,18 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
       const d = vec(x, y, Math.sqrt(Math.max(0, 1 - x*x - y*y))).applyQuaternion(rotation);
       return at(d.x * rx, d.y * ry, d.z * rz + lift);
     };
-    const segments = 24, rings = 6, capRadius = 0.74;
+    const segments = 24, rings = 6, capRadius = 0.83;
     const pos: number[] = [], idx: number[] = [], colors: THREE.Color[] = [];
-    const pupil = new THREE.Color('#1c1216');
-    const iris = new THREE.Color('#6b4028');
-    const rim = new THREE.Color('#3c241c');
+    const pupil = new THREE.Color('#241b20');
+    const iris = new THREE.Color('#77513d');
+    const rim = new THREE.Color('#49332b');
     for (let j = 0; j <= rings; j++) {
       const r = j / rings;
       for (let i = 0; i <= segments; i++) {
         const a = i / segments * Math.PI * 2;
         const p = capPoint(Math.cos(a) * r * capRadius, Math.sin(a) * r * capRadius);
         pos.push(p.x, p.y, p.z);
-        const tone = pupil.clone().lerp(iris, ease((r - 0.78) / 0.16));
+        const tone = pupil.clone().lerp(iris, ease((r - 0.63) / 0.30));
         tone.lerp(rim, 0.22 * ease((r - 0.91) / 0.09));
         colors.push(tone);
       }
@@ -267,23 +270,19 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
     cap.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     cap.setIndex(idx); cap.computeVertexNormals();
     add(cap, '#1c1216', i => colors[i]);
-    // A large catchlight high on the eye and a small one opposite.
-    oval(capPoint(-0.22, 0.34, 0.0038), vec(0.027, 0.032 * close, 0.004 * depthScale), '#ffffff', normal, 5);
-    oval(capPoint(0.22, -0.26, 0.0038), vec(0.012, 0.014 * close, 0.004 * depthScale), '#ffffff', normal, 5);
-    // A small brow, close to the eye, that lifts and tilts with the mood.
-    const lift = pose === 'curious' ? 0.028 : pose === 'worried' ? 0.022 : pose === 'happy' ? 0.014 : pose === 'sleepy' || blink ? -0.016 : 0;
-    const slant = pose === 'worried' ? 0.022 : -0.006;
-    const browAt = (x: number, y: number) => surface(style, side * 0.4 + x, 0.62 + (y + lift - side * x / 0.17 * slant) * 2.4, 0.92, 0.004);
-    tube([browAt(-0.17, -0.012), browAt(0, 0.018), browAt(0.17, -0.012)], 0.0105, ink);
+    // Small soft reflections rather than oversized white spots; the gentle
+    // eye shapes carry the expression, without a floating brow or dark outline.
+    oval(capPoint(-0.24, 0.35, 0.0038), vec(0.020, 0.024 * close, 0.004 * depthScale), '#fffefa', normal, 5);
+    oval(capPoint(0.26, -0.24, 0.0038), vec(0.008, 0.010 * close, 0.003 * depthScale), '#fffefa', normal, 5);
     // A small closed-eye smile appears ONLY during a blink; the curve is
     // otherwise buried in the head. No upper outline or floating eyebrow.
     const lidAt = (x: number, y: number) => center.clone().addScaledVector(right, x)
       .addScaledVector(up, y).addScaledVector(normal, blink ? 0.03 : -0.075);
-    tube([lidAt(-0.08, 0), lidAt(0, 0.026), lidAt(0.08, 0)], 0.0105, lid);
+    tube([lidAt(-0.074, 0), lidAt(0, 0.014), lidAt(0.074, 0)], 0.008, lid);
 
     // Rosy cheeks, low and to the sides.
-    oval(surface(style, side * 0.8, -0.24, 0.85, 0.004), vec(0.05, 0.034, 0.009),
-      '#ff9c94', vec(side * 0.68, -0.18, 0.7).normalize(), 6);
+    oval(surface(style, side * 0.77, -0.24, 0.85, 0.002), vec(0.041, 0.025, 0.005),
+      '#edaa94', vec(side * 0.68, -0.18, 0.7).normalize(), 6);
   }
 
   // Mouth is a curved surface patch fitted to the sculpted head. Identical
@@ -292,10 +291,11 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
     const cols = 16, rows = 3;
     const pos: number[] = [], idx: number[] = [];
     const worried = pose === 'worried', happy = pose === 'happy', curious = pose === 'curious', sleepy = pose === 'sleepy';
-    const width = worried ? 0.13 : happy ? 0.38 : curious ? 0.26 : sleepy ? 0.2 : 0.33;
-    const opening = worried ? 0.2 : happy ? 0.34 : curious ? 0.07 : sleepy ? 0.05 : 0.2;
-    const smile = worried ? 0 : happy ? 0.2 : curious ? 0.12 : sleepy ? 0.07 : 0.17;
-    const open = happy || pose === 'calm' || pose === 'left' || pose === 'right' || pose === 'up' || pose === 'down';
+    const width = worried ? 0.12 : happy ? 0.34 : curious ? 0.24 : sleepy ? 0.19 : 0.28;
+    const opening = worried ? 0.15 : happy ? 0.22 : curious ? 0.06 : sleepy ? 0.045 : 0.075;
+    const smile = worried ? 0.02 : happy ? 0.18 : curious ? 0.10 : sleepy ? 0.065 : 0.13;
+    // A quiet smile at rest, with a tiny tongue only for a delighted grin.
+    const open = happy;
     for (let j = 0; j <= rows; j++) {
       for (let i = 0; i <= cols; i++) {
         const u = i / cols * 2 - 1;
