@@ -26,7 +26,7 @@ export const LOOKS: Look[] = [
   { id: 'cabin', name: 'Woodland Cabin', description: 'Painted arrows on maple and walnut', pieces: 'painted', surface: 'wood', palette: 'autumn' },
   { id: 'winter', name: 'Winter Frost', description: 'Bright arrows on a block of ice', pieces: 'painted', surface: 'frost', palette: 'night' },
   { id: 'zen', name: 'Zen Stone', description: 'Carved arrows on smooth stone', pieces: 'carved', surface: 'stone', palette: 'river' },
-  { id: 'neon', name: 'Neon', description: 'Glowing neon tubes on glass', pieces: 'neon', surface: 'neon', palette: 'neon' },
+  { id: 'neon', name: 'Neon', description: 'Glowing glass tubes on a smoked glass cube', pieces: 'neon', surface: 'neon', palette: 'neon' },
 ];
 
 export const lookById = (id: string | null) => LOOKS.find(l => l.id === id) ?? LOOKS[0];

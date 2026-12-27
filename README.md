@@ -118,6 +118,8 @@ Winter Frost is a block of ice (the `ice` finish in `src/cover.ts`): a cloudy in
 
 Zen Stone is sandstone by day and basalt by night, with grooves for the grid and arrows carved from flecked stone (the `carved` piece style). The stone, its grit and the raked sand behind are in `public/art/zen`, drawn by `docs/art/stone.py`; the bamboo's shadow is the one from Pour.
 
+Neon is a cube of smoked glass, dark by day and by night so the tubes always glow. The tubes light themselves (`shadeTube` in `src/arrow.ts`). Their color spreads across the glass, and again more faintly below its surface, from a small picture of all the pieces that is redrawn as they move (`Cover` with `lights`, and `shadeGlass` in `src/cover.ts`). The haze in its edges is `public/art/neon/mist.webp`, drawn by `docs/art/glass.py`.
+
 ## Daily puzzles and progress
 
 Daily mode uses a fixed medium-difficulty generator (v1), seeded by the UTC calendar date. A different puzzle becomes available at midnight UTC everywhere. Unlike the legacy numbered levels, the daily generator uses a deterministic Fisher–Yates shuffle so browser sorting algorithms cannot change the puzzle. It has three hearts and three undos per attempt; retries are unlimited. Each date has its own save slot. An unfinished attempt stays open until the end of the following UTC day, through the menu and reloads, and counts for the date it started; the menu offers a way to go to today's puzzle instead. Completing a date records it once; the completed puzzle cannot be played again that day. Challenge and Zen are independent.
