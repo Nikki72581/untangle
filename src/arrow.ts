@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
-import { HEAD_PLACEMENT, CANDY_RADIUS, isRound, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, FACE_TARGETS, caterpillarHeadGeometry, CATERPILLAR_HEAD_SQUASH, hasFace, shadeSkin, skinTone } from './creatures';
+import type { CoverPath } from './cover';
+import { HEAD_PLACEMENT, CANDY_RADIUS, isRound, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, hasFace, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, FaceActivity } from './creatures';
 import { PIECE_SCALE, ARROW_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
@@ -38,6 +39,11 @@ const GLOW_HALF = 0.42; // half-width of the light pool, in cells
 const GLOW_CAP = 0.3; // how far the pool runs past the tail, in cells
 const NEON_BEND = 0.32; // radius of a neon tube's turns, in cells
 const NEON_BEND_STEPS = 8;
+const CATERPILLAR_BEND = 0.46; // caterpillars take wider, softer turns
+/** How far a caterpillar's head may turn away from straight out of its face, to look at the player. */
+const LOOK_LIMIT = 0.95;
+/** Height of the leaves a caterpillar's body rests on, in cells. */
+const LEAF_BED = 0.05;
 let glowTexture: THREE.Texture | null = null;
 function glowMap() {
   if (glowTexture) return glowTexture;
@@ -65,6 +71,8 @@ function glowMap() {
 const WHITE = new THREE.Color('#ffffff');
 const NEON_TMP = new THREE.Color();
 const GLOW_TAN = new THREE.Vector3();
+const LOOK_BASIS = new THREE.Matrix4(), LOOK_TURN = new THREE.Quaternion();
+const LOOK_OUT = new THREE.Vector3(), LOOK_AHEAD = new THREE.Vector3(), LOOK_TO = new THREE.Vector3(), LOOK_RIGHT = new THREE.Vector3(), LOOK_UP = new THREE.Vector3();
 // A chunky, rounded arrow tip, like a pressed sweet. It shares the rope's
 // vertex-colour shading so it matches the body.
 const candyHeadGeo = (() => {
@@ -113,9 +121,9 @@ export function setEdgeShade(mat: THREE.MeshPhysicalMaterial, strength: number) 
 /** Surface finish per style. Classic stays matte; caterpillars get a soft velvet
  * sheen at their edges and candy a glossy sugar coat, so light shows their curvature. */
 function applyFinish(mat: THREE.MeshPhysicalMaterial, style: PieceStyle) {
-  setEdgeShade(mat, style === 'classic' || style === 'neon' ? 0 : style === 'candy' ? 0.22 : 0.3);
+  setEdgeShade(mat, style === 'classic' || style === 'neon' ? 0 : style === 'candy' ? 0.22 : 0.38);
   mat.roughness = style === 'candy' ? 0.35 : style === 'caterpillar' ? 0.62 : style === 'neon' ? 0.3 : 0.6;
-  mat.sheen = style === 'caterpillar' ? 0.7 : 0;
+  mat.sheen = style === 'caterpillar' ? 0.22 : 0;
   mat.sheenRoughness = 0.45;
   mat.sheenColor.set('#fff4e0');
   mat.clearcoat = style === 'candy' ? 0.9 : 0;
@@ -142,7 +150,7 @@ export class ArrowView {
   private bodyLen = 0;
   private edgeS = 0; // arc length at which the head leaves the cube
   private totalLen = 0;
-  /** The path with square corners, as built from the cells. Neon swaps in a
+  /** The path with square corners, as built from the cells. Neon tubes and caterpillars swap in a
    * copy with rounded corners; the glow keeps using this one. */
   private sharp = { pts: [] as THREE.Vector3[], nrms: [] as THREE.Vector3[], cum: [] as number[], bodyLen: 0, edgeS: 0, totalLen: 0 };
   /** For each vertex of the current path, its arc length along the sharp path. */
@@ -164,6 +172,8 @@ export class ArrowView {
   private tail: THREE.Mesh;
   private head: THREE.Mesh;
   private headRig = new THREE.Group();
+  /** Inside the head rig: turns a caterpillar's head toward the player. */
+  private look = new THREE.Group();
   private face: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial> | null = null;
   private style: PieceStyle = 'classic';
   private faceClock = 0;
@@ -192,7 +202,8 @@ export class ArrowView {
     for (const m of [this.body, this.tail, this.head]) m.userData.arrowId = def.id;
     // Scale the complete head assembly, including faces, feelers and offsets.
     this.headRig.scale.setScalar(this.pieceScale());
-    this.headRig.add(this.head);
+    this.look.add(this.head);
+    this.headRig.add(this.look);
     this.group.add(this.body, this.tail, this.headRig);
     this.faceClock = 0;
     this.glowPhase = (def.id * 2.399) % (Math.PI * 2);
@@ -242,12 +253,12 @@ export class ArrowView {
 
   /**
    * Neon tubes curve round their turns like bent glass instead of folding like a
-   * ribbon. Each turn within a face gets a circular-ish fillet; folds over a cube
+   * ribbon, and caterpillars curl round theirs. Each turn within a face gets a circular-ish fillet; folds over a cube
    * edge stay as they are, since rounding those would cut into the cube.
    */
-  private usePath(rounded: boolean) {
+  private usePath(bend: number) {
     const sh = this.sharp;
-    if (!rounded) {
+    if (!bend) {
       this.pts = sh.pts; this.nrms = sh.nrms; this.cum = sh.cum; this.sharpAt = sh.cum;
       this.bodyLen = sh.bodyLen; this.edgeS = sh.edgeS; this.totalLen = sh.totalLen;
       this.glowShift.clear();
@@ -268,7 +279,7 @@ export class ArrowView {
         const turn = Math.acos(THREE.MathUtils.clamp(a.dot(b), -1, 1));
         if (turn > 0.05 && Math.abs(a.dot(n)) < 0.3 && Math.abs(b.dot(n)) < 0.3) {
           // Trim each side by t, keeping clear of the neighbouring corners.
-          const t = Math.min(NEON_BEND * Math.tan(turn / 2), la * 0.5, lb * 0.5);
+          const t = Math.min(bend * Math.tan(turn / 2), la * 0.5, lb * 0.5);
           const p0 = V.clone().addScaledVector(a, -t), p2 = V.clone().addScaledVector(b, t);
           // The glow's corner moves in to the middle of the curve.
           this.glowShift.set(k, b.clone().sub(a).multiplyScalar(0.25 * t));
@@ -368,7 +379,7 @@ export class ArrowView {
         const tangent = this.sample(distance + 0.12).pos.sub(this.sample(distance - 0.12).pos);
         if (tangent.lengthSq() > 1e-8) smp.tan.copy(tangent.normalize());
         // Keep the underside above the cube, even on the fullest segments.
-        smp.pos.addScaledVector(smp.nrm, radius * flat + 0.024 * PIECE_SCALE - LIFT);
+        smp.pos.addScaledVector(smp.nrm, radius * flat + (this.style === 'caterpillar' ? LEAF_BED : 0.024 * PIECE_SCALE) - LIFT);
       }
       const up = smp.nrm.addScaledVector(smp.tan, -smp.nrm.dot(smp.tan)).normalize();
       right.crossVectors(up, smp.tan).normalize();
@@ -409,7 +420,7 @@ export class ArrowView {
 
     const h = this.sample(this.offset + this.bodyLen + (round ? 0.0001 : 0));
     // Raise the head to the body's centre line (candy: radius × thickness + clearance).
-    if (round) h.pos.addScaledVector(h.nrm, (this.style === 'candy' ? CANDY_RADIUS * creatureThickness('candy') + 0.024 : 0.235 * creatureThickness('caterpillar') + 0.03) * PIECE_SCALE - LIFT);
+    if (round) h.pos.addScaledVector(h.nrm, (this.style === 'candy' ? CANDY_RADIUS * creatureThickness('candy') + 0.024 : HEAD_RADIUS * 0.8) * PIECE_SCALE + (this.style === 'caterpillar' ? LEAF_BED : 0) - LIFT);
     const hUp = h.nrm.addScaledVector(h.tan, -h.nrm.dot(h.tan)).normalize();
     const hRight = new THREE.Vector3().crossVectors(hUp, h.tan);
     this.headRig.position.copy(h.pos);
@@ -501,11 +512,11 @@ export class ArrowView {
   setStyle(style: PieceStyle) {
     if (style === this.style) return;
     this.style = style;
-    this.usePath(style === 'neon');
+    this.usePath(style === 'neon' ? NEON_BEND : style === 'caterpillar' ? CATERPILLAR_BEND : 0);
     const round = isRound(style);
     // More samples only for the round bodies (finer still for candy stripes); Classic remains unchanged.
     this.rings = style === 'candy' ? 20 : round ? 16 : RING;
-    this.spacing = style === 'candy' ? 0.03 : round ? 0.055 : SPACING;
+    this.spacing = style === 'candy' ? 0.03 : round ? BEAD / 9 : SPACING;
     this.count = Math.ceil(this.bodyLen / this.spacing) + 1;
     this.body.geometry.dispose();
     this.body.geometry = this.shaftGeometry();
@@ -521,7 +532,9 @@ export class ArrowView {
       this.head.scale.setScalar(1);
       this.headRig.scale.setScalar(this.pieceScale());
       if (this.face) {
-        this.headRig.remove(this.face);
+        this.look.remove(this.face);
+        this.look.quaternion.identity();
+        this.look.visible = true;
         this.face.material.dispose();
         this.face = null;
       }
@@ -530,14 +543,14 @@ export class ArrowView {
       const place = HEAD_PLACEMENT[style];
       this.head.position.set(place.position[0], place.position[1], place.position[2]);
       this.head.scale.set(place.scale[0], place.scale[1], place.scale[2]);
-      this.headRig.scale.set(PIECE_SCALE, PIECE_SCALE * CATERPILLAR_HEAD_SQUASH, PIECE_SCALE);
+      this.headRig.scale.setScalar(PIECE_SCALE);
       if (!this.face) {
         // Glossy, like wet eyes: the clear coat gives the eyes and mouth a crisp highlight.
         const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12, transparent: true });
         setEdgeShade(material, 0.2);
         this.face = new THREE.Mesh(animatedFaceGeometry(style), material);
         this.face.userData.arrowId = this.def.id;
-        this.headRig.add(this.face);
+        this.look.add(this.face);
       }
       this.face.geometry = animatedFaceGeometry(style);
       this.face.updateMorphTargets();
@@ -755,17 +768,60 @@ export class ArrowView {
     }
   }
 
+  /**
+   * Turn a caterpillar's head so its face is upright and looks at the player,
+   * leaning a little toward where it is going. `eye` and `up` are the camera's
+   * position and up direction in the cube's own space.
+   */
+  lookAt(eye: THREE.Vector3, up: THREE.Vector3) {
+    if (!hasFace(this.style) || this.state === 'gone') return;
+    const basis = LOOK_BASIS.makeRotationFromQuaternion(this.headRig.quaternion);
+    const out = LOOK_OUT.setFromMatrixColumn(basis, 1);
+    const ahead = LOOK_AHEAD.setFromMatrixColumn(basis, 2);
+    const to = LOOK_TO.copy(eye).sub(this.headRig.position).normalize();
+    const angle = Math.acos(THREE.MathUtils.clamp(to.dot(out), -1, 1));
+    // Heads round the back can't be seen, so they aren't drawn.
+    this.look.visible = angle < 1.9 || this.state !== 'idle';
+    if (!this.look.visible) return;
+    if (angle > LOOK_LIMIT) to.lerp(out, 1 - Math.sin(LOOK_LIMIT) / (Math.sin(LOOK_LIMIT) + Math.sin(angle - LOOK_LIMIT))).normalize();
+    to.addScaledVector(ahead, 0.28).normalize();
+    const right = LOOK_RIGHT.crossVectors(up, to);
+    if (right.lengthSq() < 1e-4) return;
+    right.normalize();
+    basis.makeBasis(right, LOOK_UP.crossVectors(to, right), to);
+    this.look.quaternion.copy(this.headRig.quaternion).invert().multiply(LOOK_TURN.setFromRotationMatrix(basis));
+  }
+
+  get id() { return this.def.id; }
+
+  /** Where the body lies on the cube right now, face by face (see cover.ts). */
+  coverPaths(N: number): CoverPath[] {
+    const paths: CoverPath[] = [];
+    const count = Math.max(1, Math.ceil(this.bodyLen / 0.2));
+    for (let i = 0; i <= count; i++) {
+      const distance = this.offset + this.bodyLen * i / count;
+      if (distance > this.edgeS) break;
+      const { pos, nrm } = this.sample(distance);
+      const n = [nrm.x, nrm.y, nrm.z], p = [pos.x, pos.y, pos.z];
+      const a = [0, 1, 2].reduce((m, k) => Math.abs(n[k]) > Math.abs(n[m]) ? k : m, 0);
+      const face = a * 2 + (n[a] < 0 ? 1 : 0);
+      if (paths[paths.length - 1]?.face !== face) paths.push({ face, points: [] });
+      paths[paths.length - 1].points.push([p[(a + 1) % 3] + N / 2, p[(a + 2) % 3] + N / 2]);
+    }
+    return paths;
+  }
+
   /** Normal of the face the head sits on (for turning the camera to a hint). */
   headNormal() {
     return v3(this.def.cells[this.def.cells.length - 1].n);
   }
 }
 
-/** Caterpillar: deep creases between lobes and a light crest on top of each lobe. */
+/** Caterpillar: shade in the creases between beads and a light crest on top of each. */
 function caterpillarDetail(s: number, cy: number) {
-  const fold = 0.5 - 0.5 * Math.cos(s * Math.PI * 2 / 0.42); // 0 on a lobe, 1 in a crease
+  const fold = 0.5 - 0.5 * Math.cos(s * Math.PI * 2 / BEAD); // 0 on a bead, 1 in a crease
   const crest = (1 - fold) * Math.pow(Math.max(0, cy), 2);
-  return -0.105 * Math.pow(fold, 1.6) + 0.085 * crest;
+  return -0.26 * Math.pow(fold, 2.2) + 0.06 * crest;
 }
 
 /** A two-vertex-wide ribbon with `stations` rows; positions and UVs are set by layoutGlow(). */

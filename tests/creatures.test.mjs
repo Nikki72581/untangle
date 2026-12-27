@@ -1,20 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { creatureRadius, creatureThickness, skinTone, faceGeometry, animatedFaceGeometry, FACE_TARGETS, faceWeights, caterpillarHeadGeometry, candyStripe, hasFace } from '../src/creatures.ts';
+import { PIECE_SCALE } from '../src/piece-motion.ts';
+import { creatureRadius, creatureThickness, skinTone, faceGeometry, animatedFaceGeometry, FACE_TARGETS, faceWeights, caterpillarHeadGeometry, candyStripe, hasFace, BEAD, HEAD_RADIUS } from '../src/creatures.ts';
 
 test('sculpted profiles are dimensional, tapered, and inside the cell', () => {
   assert.equal(creatureThickness('classic'), 0.2);
   assert.equal(creatureRadius('classic', 0.5, 3), 0.16);
-  // Caterpillars are flattened so edge blockers read clearly, but still dimensional.
+  // Caterpillars are pressed a little into the leaves, but still dimensional.
   assert.ok(creatureThickness('caterpillar') >= 0.5 && creatureThickness('caterpillar') < 0.8);
-  assert.ok(creatureRadius('caterpillar', 0) < creatureRadius('caterpillar', 1.5));
+  assert.ok(creatureRadius('caterpillar', 0) < creatureRadius('caterpillar', BEAD * 5));
   for (const style of ['caterpillar', 'candy']) {
     for (let s = 0; s <= 3; s += 0.01) {
       const r = creatureRadius(style, s);
-      assert.ok(Number.isFinite(r) && r > 0 && r < 0.25);
+      assert.ok(Number.isFinite(r) && r > 0 && r < 0.28);
     }
   }
-  assert.ok(creatureRadius('caterpillar', 0.84) > creatureRadius('caterpillar', 1.05));
+  assert.ok(creatureRadius('caterpillar', BEAD * 4) > creatureRadius('caterpillar', BEAD * 4.5));
+  // A head and a body in neighbouring cells don't touch.
+  assert.ok((HEAD_RADIUS + creatureRadius('caterpillar', BEAD * 4)) * PIECE_SCALE < 0.55);
   // Candy is a round rope that still fits within the cell.
   assert.ok(creatureThickness('candy') > 0.6 && creatureThickness('candy') <= 1);
   assert.ok(skinTone(1)[0] > skinTone(-1)[0]);
