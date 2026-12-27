@@ -404,50 +404,26 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 }
 :root[data-theme='dark'] .look-choice.on .look-preview::after { filter: invert(1); }
 
-/* A miniature of the theme: its scenery, a cube tile and a piece. */
+/* A picture of the game in each theme, by day and by night. docs/art/previews.py makes them. */
 .look-preview {
   position: relative; display: block; height: 66px; border-radius: 10px; overflow: hidden;
-  background: var(--prev-art, none) center / 110px, linear-gradient(180deg, var(--prev-top), var(--prev-bottom));
+  background: var(--bar) center / cover no-repeat;
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.look-tile {
-  position: absolute; left: 50%; top: 50%; width: 76px; height: 46px; transform: translate(-50%, -50%) rotate(-4deg);
-  border-radius: 8px; background: var(--tile); box-shadow: 0 4px 10px rgba(40, 30, 20, 0.18), inset 0 0 0 1px rgba(0, 0, 0, 0.06);
-}
-.look-preview .piece-preview { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-4deg); background: transparent; }
-.look-preview .piece-preview i, .look-preview .piece-preview b { background: var(--piece); }
-
-.look-classic { --prev-top: #fbf6ee; --prev-bottom: #efe5d7; --tile: #fffaf3; --piece: #d16942; }
-.look-garden { --prev-top: #f1f5e8; --prev-bottom: #e1ead3; --tile: #759046 url('/art/garden/leaf.webp') center / cover no-repeat; --piece: #e8b53e; }
-.look-candy { --prev-top: #fdf0f3; --prev-bottom: #f6e1ea; --tile: radial-gradient(circle at 3px 3px, #7cc6e4 0 1.4px, transparent 1.6px), radial-gradient(circle at 9px 8px, #f5c25e 0 1.4px, transparent 1.6px), #f9dde5; --piece: #e2496f; }
-.look-candy .look-tile { background-size: 12px 11px, 12px 11px, auto; }
-.look-cabin { --prev-top: #f6ebdc; --prev-bottom: #ead8c1; --tile: repeating-linear-gradient(8deg, #e3c8a6 0 4px, #cba67e 5px, #e3c8a6 7px); --piece: #b4452e; }
-.look-winter { --prev-top: #f1f6f8; --prev-bottom: #e0ebef; --tile: linear-gradient(135deg, #f6ffff, #a7c8cf); --piece: #3e4d73; }
-.look-neon { --prev-top: #1a1530; --prev-bottom: #0d0b19; --tile: linear-gradient(135deg, #2b2552, #15122a 55%, #0c0a19); --piece: #ff3d9a; }
-.look-neon .look-tile { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(150, 130, 255, 0.22); }
-.look-neon .piece-preview { filter: drop-shadow(0 0 2px var(--piece)) drop-shadow(0 0 6px var(--piece)); }
-.look-neon .piece-preview i { height: 6px; top: 14.5px; background: linear-gradient(#ffd3ea, #ffd3ea) center / 100% 2px no-repeat, var(--piece); }
-.look-zen { --prev-top: #f5f0e6; --prev-bottom: #e9e1d2; --tile: radial-gradient(circle, #a2a59d 0 1px, transparent 2px) 0 0 / 6px 7px, #d5d5cf; --piece: #2f5d52; }
-:root[data-theme='dark'] .look-preview { filter: brightness(0.82) saturate(0.95); }
-/* Neon is already dark; dimming it would put its lights out. */
-:root[data-theme='dark'] .look-preview.look-neon { filter: none; }
-
-/* Illustrated piece swatches, independent from the actual WebGL skin. */
-.piece-preview { width: 62px; height: 35px; flex: none; position: relative; border-radius: 8px; background: var(--bar); }
-.piece-preview i { position: absolute; width: 38px; height: 9px; left: 9px; top: 13px; background: #8fa99a; border-radius: 12px; }
-.piece-preview b { position: absolute; width: 20px; height: 20px; top: 7px; right: 7px; border-radius: 48%; background: #8fa99a; }
-.piece-preview em { position: absolute; right: 9px; top: 11px; width: 9px; height: 5px; border-radius: 50%; background: radial-gradient(circle at 2px 2px, #27332e 0 1.5px, #fff9ec 1.6px 2.5px, transparent 2.6px), radial-gradient(circle at 7px 2px, #27332e 0 1.5px, #fff9ec 1.6px 2.5px, transparent 2.6px); }
-:is(.piece-classic, .piece-cutout, .piece-painted, .piece-carved) b { clip-path: polygon(0 0, 100% 50%, 0 100%); border-radius: 0; }
-:is(.piece-classic, .piece-cutout, .piece-painted, .piece-carved) em { display: none; }
-.piece-caterpillar i { height: 13px; top: 11px; -webkit-mask: radial-gradient(circle at 6px 50%, #000 0 6.5px, transparent 7px) 0 0 / 7px 100%; mask: radial-gradient(circle at 6px 50%, #000 0 6.5px, transparent 7px) 0 0 / 7px 100%; }
-.piece-botanical i { height: 6px; top: 14.5px; box-shadow: inset 0 -1px 2px #0002; }
-.piece-botanical b { width: 23px; height: 17px; top: 9px; right: 6px; border-radius: 0; clip-path: polygon(0 50%, 17% 21%, 37% 6%, 58% 12%, 79% 29%, 100% 50%, 79% 71%, 58% 88%, 37% 94%, 17% 79%); background-image: linear-gradient(180deg, #fff3 0%, #fff5 48%, #0001 52%, #0002 100%); }
-.piece-botanical em { display: none; }
-.piece-candy i { height: 11px; top: 12px; box-shadow: inset 0 -2px 2px rgba(0, 0, 0, 0.15); background-image: repeating-linear-gradient(-55deg, transparent 0 4px, #fff4e6 4px 7px) !important; }
-.piece-candy b { clip-path: polygon(0 0, 100% 50%, 0 100%); border-radius: 4px; width: 18px; height: 22px; top: 6px; right: 6px; }
-.piece-candy em { display: none; }
-.piece-neon b { clip-path: polygon(0 0, 100% 50%, 0 100%); border-radius: 0; width: 16px; height: 17px; top: 9px; right: 9px; }
-.piece-neon em { display: none; }
+.look-classic { background-image: url('/art/previews/classic-light.webp'); }
+:root[data-theme='dark'] .look-classic { background-image: url('/art/previews/classic-dark.webp'); }
+.look-garden { background-image: url('/art/previews/garden-light.webp'); }
+:root[data-theme='dark'] .look-garden { background-image: url('/art/previews/garden-dark.webp'); }
+.look-candy { background-image: url('/art/previews/candy-light.webp'); }
+:root[data-theme='dark'] .look-candy { background-image: url('/art/previews/candy-dark.webp'); }
+.look-cabin { background-image: url('/art/previews/cabin-light.webp'); }
+:root[data-theme='dark'] .look-cabin { background-image: url('/art/previews/cabin-dark.webp'); }
+.look-winter { background-image: url('/art/previews/winter-light.webp'); }
+:root[data-theme='dark'] .look-winter { background-image: url('/art/previews/winter-dark.webp'); }
+.look-zen { background-image: url('/art/previews/zen-light.webp'); }
+:root[data-theme='dark'] .look-zen { background-image: url('/art/previews/zen-dark.webp'); }
+.look-neon { background-image: url('/art/previews/neon-light.webp'); }
+:root[data-theme='dark'] .look-neon { background-image: url('/art/previews/neon-dark.webp'); }
 
 /* ---------- UI/UX pass: touch targets, readability, settings layout ---------- */
 
@@ -751,12 +727,6 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 :root[data-look='neon'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #a4adc8; --frame: #eef2fb; --line: #a9b3cf; }
 :root[data-theme='dark'][data-look='neon'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #2c365a; --frame: #161d38; --line: #36426c; }
-/* The same scenery in the theme picker's previews. */
-.look-garden { --prev-art: url('/art/garden/garden-bokeh.webp'); background-size: cover; }
-.look-candy { --prev-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cg opacity='0.55'%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f08aa6' transform='translate(55 31) rotate(117)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237cc6e4' transform='translate(20 85) rotate(66)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f5c25e' transform='translate(18 81) rotate(7)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23a990e0' transform='translate(71 20) rotate(16)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237fcfa8' transform='translate(69 126) rotate(22)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f08aa6' transform='translate(41 98) rotate(171)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237cc6e4' transform='translate(91 66) rotate(176)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f5c25e' transform='translate(17 130) rotate(52)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23a990e0' transform='translate(30 26) rotate(56)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237fcfa8' transform='translate(124 35) rotate(105)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f08aa6' transform='translate(99 62) rotate(99)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237cc6e4' transform='translate(19 18) rotate(37)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f5c25e' transform='translate(105 70) rotate(57)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23a990e0' transform='translate(92 73) rotate(54)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237fcfa8' transform='translate(121 108) rotate(44)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f08aa6' transform='translate(90 84) rotate(158)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237cc6e4' transform='translate(112 50) rotate(176)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f5c25e' transform='translate(27 69) rotate(136)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23a990e0' transform='translate(31 78) rotate(7)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237fcfa8' transform='translate(104 117) rotate(103)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f08aa6' transform='translate(133 54) rotate(125)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237cc6e4' transform='translate(93 91) rotate(82)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f5c25e' transform='translate(128 142) rotate(85)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23a990e0' transform='translate(103 18) rotate(126)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237fcfa8' transform='translate(101 149) rotate(148)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f08aa6' transform='translate(50 64) rotate(120)'/%3E%3C/g%3E%3C/svg%3E"); }
-.look-cabin { --prev-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cg fill='none' stroke='%23a77d55' stroke-opacity='0.22' stroke-width='1.4'%3E%3Cpath d='M0 14C60 20 140 8 200 14' /%3E%3Cpath d='M0 40C60 36 140 44 200 40' /%3E%3Cpath d='M0 66C60 74 140 58 200 66' /%3E%3Cpath d='M0 92C60 86 140 98 200 92' /%3E%3Cpath d='M0 118C60 123 140 113 200 118' /%3E%3Cpath d='M0 146C60 138 140 154 200 146' /%3E%3Cpath d='M0 172C60 176 140 168 200 172' /%3E%3Cpath d='M0 194C60 191 140 197 200 194' /%3E%3Cellipse cx='130' cy='104' rx='14' ry='5'/%3E%3Cellipse cx='130' cy='104' rx='7' ry='2.4'/%3E%3C/g%3E%3C/svg%3E"); }
-.look-winter { --prev-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='210' height='210'%3E%3Cdefs%3E%3Cg id='f' stroke-linecap='round'%3E%3Cpath d='M0-9V9M-7.8-4.5L7.8 4.5M-7.8 4.5L7.8-4.5'/%3E%3Cpath d='M-3-7L0-4 3-7M-3 7L0 4 3 7' /%3E%3C/g%3E%3C/defs%3E%3Cg fill='none' stroke='%238fb5c7' stroke-width='1.4' opacity='0.45'%3E%3Cuse href='%23f' transform='translate(30 34) scale(1)'/%3E%3Cuse href='%23f' transform='translate(140 26) scale(0.7)'/%3E%3Cuse href='%23f' transform='translate(96 96) scale(1.2)'/%3E%3Cuse href='%23f' transform='translate(20 150) scale(0.8)'/%3E%3Cuse href='%23f' transform='translate(170 150) scale(1)'/%3E%3Cuse href='%23f' transform='translate(70 180) scale(0.6)'/%3E%3Cuse href='%23f' transform='translate(180 86) scale(0.55)'/%3E%3Ccircle cx='60' cy='60' r='2' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='120' cy='140' r='1.6' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='160' cy='200' r='2' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='10' cy='90' r='1.4' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='110' cy='10' r='1.5' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='196' cy='40' r='1.8' stroke='none' fill='%238fb5c7'/%3E%3C/g%3E%3C/svg%3E"); }
-.look-zen { --prev-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cg fill='none' stroke='%23b9a888' stroke-opacity='0.35' stroke-width='1'%3E%3Cpath d='M0 6C50 -2 150 14 200 6'/%3E%3Cpath d='M0 18C50 10 150 26 200 18'/%3E%3Cpath d='M0 30C50 22 150 38 200 30'/%3E%3Cpath d='M0 42C50 34 150 50 200 42'/%3E%3Cpath d='M0 54C50 46 150 62 200 54'/%3E%3Cpath d='M0 66C50 58 150 74 200 66'/%3E%3Cpath d='M0 78C50 70 150 86 200 78'/%3E%3Cpath d='M0 90C50 82 150 98 200 90'/%3E%3Cpath d='M0 102C50 94 150 110 200 102'/%3E%3Cpath d='M0 114C50 106 150 122 200 114'/%3E%3Cpath d='M0 126C50 118 150 134 200 126'/%3E%3Cpath d='M0 138C50 130 150 146 200 138'/%3E%3Cpath d='M0 150C50 142 150 158 200 150'/%3E%3Cpath d='M0 162C50 154 150 170 200 162'/%3E%3Cpath d='M0 174C50 166 150 182 200 174'/%3E%3Cpath d='M0 186C50 178 150 194 200 186'/%3E%3Cpath d='M0 198C50 190 150 206 200 198'/%3E%3C/g%3E%3C/svg%3E"); }
 @media (prefers-reduced-motion: reduce) { .look-choice { transition: none; } }
 
 /* The puzzle can be played from the keyboard (see setupKeys in main.ts). */

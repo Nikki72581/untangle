@@ -19,6 +19,14 @@ const CORE = [
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon.svg',
   '/art/garden/leaf.webp', '/art/garden/garden-bokeh.webp',
   '/icons/games/sandfall.svg', '/icons/games/pour.svg', '/icons/games/kindred.svg', '/icons/games/spheresweeper.svg',
+  // The theme pictures in Settings.
+  '/art/previews/classic-light.webp', '/art/previews/classic-dark.webp',
+  '/art/previews/garden-light.webp', '/art/previews/garden-dark.webp',
+  '/art/previews/candy-light.webp', '/art/previews/candy-dark.webp',
+  '/art/previews/cabin-light.webp', '/art/previews/cabin-dark.webp',
+  '/art/previews/winter-light.webp', '/art/previews/winter-dark.webp',
+  '/art/previews/zen-light.webp', '/art/previews/zen-dark.webp',
+  '/art/previews/neon-light.webp', '/art/previews/neon-dark.webp',
 ];
 
 self.addEventListener('install', (event) => {

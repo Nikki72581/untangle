@@ -1091,8 +1091,7 @@ class Game {
     $('hapticsNote').textContent = !this.feedback.hapticsSupported ? 'Haptics are not available on this device or browser.'
       : this.feedback.hapticsAreTicks ? 'On iPhone, haptics are one light tap as you play (iOS 18 or later). Off when Reduce Motion is active.'
       : 'Vibration is disabled when Reduce Motion is active.';
-    // One card per theme, with a small illustrated preview of its scenery,
-    // cube surface and pieces.
+    // One card per theme, with a picture of the game in it.
     const lookList = $('lookList');
     for (const look of LOOKS) {
       const button = document.createElement('button');
@@ -1103,7 +1102,6 @@ class Game {
       const art = document.createElement('span');
       art.className = `look-preview look-${look.id}`;
       art.setAttribute('aria-hidden', 'true');
-      art.innerHTML = `<span class="look-tile"></span><span class="piece-preview piece-${look.pieces}"><i></i><b></b><em></em></span>`;
       const label = document.createElement('span');
       label.className = 'look-label';
       const name = document.createElement('strong'); name.textContent = look.name;
