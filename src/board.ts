@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Hedge, HEDGE_TINT } from './hedge';
-import { Cover, shadeHedge } from './cover';
+import { Cover, SHEET_STROKES, shadeHedge, shadeSheet } from './cover';
 import type { CoverPiece } from './cover';
 
 export type Theme = 'light' | 'dark';
 /** Cube surfaces. Each theme (src/themes.ts) picks one. */
 export type MaterialId = 'paper' | 'garden' | 'wood' | 'stone' | 'frost' | 'icing' | 'neon';
 
-// Matches Sandfall's paper tones (frame / line / yard dot) in each theme.
+// Notebook paper: the sheet, its ruled lines, the margin, and the pencil grid across the rules.
 const PALETTE = {
-  light: { face: '#e8efec', line: '#b9c9c5', dot: '#b4c5c0', shadow: '78,52,26' },
-  dark: { face: '#344d53', line: '#526b70', dot: '#6d8588', shadow: '0,0,0' },
+  light: { face: '#f7ecdc', line: '#8fb0d6', margin: '#e58478', dot: '#b9ac9b', shadow: '78,52,26' },
+  dark: { face: '#58585c', line: '#7ba0d6', margin: '#ea7c70', dot: '#98989e', shadow: '0,0,0' },
 };
 
 const SURFACES = {
@@ -94,6 +94,26 @@ function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, i
   g.globalAlpha = 1;
 }
 
+/** A school notebook's page: blue rules on the cell borders (and between them while cells are large)
+ * and a red margin. The grid setting adds light pencil lines the other way, making it squared paper. */
+function ruledPaper(c: HTMLCanvasElement, g: CanvasRenderingContext2D, N: number, cell: number, theme: Theme, grid: boolean) {
+  const p = PALETTE[theme], size = c.width;
+  const line = (color: string, width: number, alpha: number, x0: number, y0: number, x1: number, y1: number) => {
+    g.strokeStyle = color; g.lineWidth = width; g.globalAlpha = alpha;
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+  };
+  const width = Math.max(1.5, cell / 30);
+  for (let i = 1; i < N * 2; i++) {
+    const whole = i % 2 === 0;
+    if (!whole && N > 8) continue;
+    line(p.line, width, whole ? 0.9 : grid ? 0.4 : 0.9, 0, i * cell / 2, size, i * cell / 2);
+  }
+  if (grid) for (let i = 1; i < N; i++) line(p.dot, width * 0.8, 0.7, i * cell, 0, i * cell, size);
+  line(p.margin, width * 1.3, 0.95, size * 0.052, 0, size * 0.052, size);
+  g.globalAlpha = 1;
+  return c;
+}
+
 function faceTexture(N: number, theme: Theme, grid: boolean, material: MaterialId) {
   const p = PALETTE[theme];
   const cell = Math.max(24, Math.min(64, Math.floor(2048 / N)));
@@ -102,10 +122,11 @@ function faceTexture(N: number, theme: Theme, grid: boolean, material: MaterialI
   const g = c.getContext('2d')!;
   g.fillStyle = p.face;
   g.fillRect(0, 0, c.width, c.height);
-  if (material !== 'paper') paintSurface(g, c.width, theme, material, N);
+  if (material === 'paper') return finish(ruledPaper(c, g, N, cell, theme, grid));
+  paintSurface(g, c.width, theme, material, N);
   if (!grid) return finish(c);
   const neon = material === 'neon';
-  g.strokeStyle = material === 'paper' ? p.line : neon ? (theme === 'light' ? 'rgba(90,70,150,.16)' : 'rgba(150,130,255,.16)')
+  g.strokeStyle = neon ? (theme === 'light' ? 'rgba(90,70,150,.16)' : 'rgba(150,130,255,.16)')
     : theme === 'light' ? 'rgba(35,40,31,.20)' : 'rgba(245,245,230,.22)';
   g.lineWidth = 2;
   for (let i = 1; i < N; i++) {
@@ -116,7 +137,7 @@ function faceTexture(N: number, theme: Theme, grid: boolean, material: MaterialI
     g.lineTo(c.width - 4, i * cell);
     g.stroke();
   }
-  g.fillStyle = material === 'paper' ? p.dot : neon ? (theme === 'light' ? 'rgba(90,70,150,.16)' : 'rgba(150,130,255,.2)')
+  g.fillStyle = neon ? (theme === 'light' ? 'rgba(90,70,150,.16)' : 'rgba(150,130,255,.2)')
     : theme === 'light' ? 'rgba(35,40,31,.18)' : 'rgba(245,245,230,.25)';
   for (let i = 0; i < N; i++) {
     for (let j = 0; j < N; j++) {
@@ -148,6 +169,40 @@ function shadowTexture(color: string, strength: number) {
   g.fillStyle = grad;
   g.fillRect(0, 0, 256, 256);
   return new THREE.CanvasTexture(c);
+}
+
+/** A crisper cube, folded like card, with each face's page laid flat so its rules run to the edge. */
+function foldedCard(N: number) {
+  const g: THREE.BufferGeometry = new RoundedBoxGeometry(N, N, N, 4, 0.09), p = g.getAttribute('position'), uv = g.getAttribute('uv') as THREE.BufferAttribute;
+  const across: ((x: number, y: number, z: number) => [number, number])[] = [
+    (_, y, z) => [-z, y], (_, y, z) => [z, y], (x, _, z) => [x, -z], (x, _, z) => [x, z], (x, y) => [x, y], (x, y) => [-x, y],
+  ];
+  for (const { start, count, materialIndex } of g.groups) for (let i = start; i < start + count; i++) {
+    const [u, v] = across[materialIndex!](p.getX(i), p.getY(i), p.getZ(i));
+    uv.setXY(i, u / N + 0.5, v / N + 0.5);
+  }
+  return g;
+}
+
+/** The notebook cube: ruled paper with a real grain, and soft shadows under the felt arrows. */
+let paperGrain: THREE.Texture | null = null;
+function notebookSheet(cover: Cover, depth: { value: number }) {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+  shadeSheet(mat, cover.uniforms, depth);
+  let gone = false;
+  mat.addEventListener('dispose', () => { gone = true; mat.map?.dispose(); });
+  const apply = (grain: THREE.Texture) => {
+    if (gone) return;
+    grain.repeat.setScalar(3);
+    mat.normalMap = grain;
+    mat.needsUpdate = true;
+  };
+  if (paperGrain) apply(paperGrain);
+  else new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}art/classic/paper.webp`).then(t => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+    apply(paperGrain = t);
+  }, () => { /* offline before the art was ever fetched: smooth paper */ });
+  return mat;
 }
 
 /** The hedge under the sprigs: a picture of dense boxwood that repeats every few
@@ -201,10 +256,14 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
   let hedge: Hedge | null = null;
   let cover: Cover | null = null;
   let bed: THREE.MeshStandardMaterial | null = null;
+  let sheet: THREE.MeshStandardMaterial | null = null;
+  const sheetDepth = { value: 0.4 };
+  const box = core.geometry;
   const disposeFoliage = () => {
-    hedge?.dispose(); cover?.dispose(); bed?.dispose();
-    hedge = null; cover = null; bed = null;
+    hedge?.dispose(); cover?.dispose(); bed?.dispose(); sheet?.dispose();
+    hedge = null; cover = null; bed = null; sheet = null;
     core.material = mat;
+    if (core.geometry !== box) { core.geometry.dispose(); core.geometry = box; }
   };
   let currentLook = '';
   const setLook = (t: Theme, showGrid: boolean, surface: MaterialId = material) => {
@@ -213,6 +272,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
     currentLook = look;
     if (surface === 'garden') {
       if (!hedge) {
+        disposeFoliage();
         cover = new Cover(N);
         hedge = new Hedge(N, t, cover);
         bed = hedgeBed(N, t, cover);
@@ -221,16 +281,28 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
       bed!.userData.tint = HEDGE_TINT[t];
       bed!.color.set(HEDGE_TINT[t]);
       cover!.uniforms.uGrid.value = showGrid ? 0.6 : 0;
+    } else if (surface === 'paper') {
+      if (!sheet) {
+        disposeFoliage();
+        cover = new Cover(N, SHEET_STROKES, 40);
+        sheet = notebookSheet(cover, sheetDepth);
+        core.geometry = foldedCard(N);
+      }
+      sheet.map?.dispose();
+      sheet.map = sheet.emissiveMap = faceTexture(N, t, showGrid, 'paper');
+      // Light paper skips tone mapping, which would grey it down.
+      sheet.toneMapped = t === 'dark';
+      sheet.emissive.set(t === 'light' ? '#3a3835' : '#000000');
+      sheetDepth.value = t === 'light' ? 0.42 : 0.7;
+      sheet.needsUpdate = true;
     } else disposeFoliage();
-    core.material = bed ?? mat;
-    mat.map?.dispose();
-    mat.map = faceTexture(N, t, showGrid, surface);
-    // Light paper skips tone mapping, which would grey it down to the colour of the page behind it.
-    mat.toneMapped = !(surface === 'paper' && t === 'light');
-    mat.emissiveMap = mat.toneMapped ? null : mat.map;
-    mat.emissive.set(mat.toneMapped ? '#000000' : '#585550');
-    mat.roughness = surface === 'paper' ? 0.72 : SURFACES[surface].roughness;
-    mat.needsUpdate = true;
+    core.material = bed ?? sheet ?? mat;
+    if (surface !== 'paper') {
+      mat.map?.dispose();
+      mat.map = faceTexture(N, t, showGrid, surface);
+      mat.roughness = SURFACES[surface].roughness;
+      mat.needsUpdate = true;
+    }
     shadowMat.map?.dispose();
     shadowMat.map = shadowTexture(surface === 'garden' && t === 'light' ? '40,62,18' : PALETTE[t].shadow, t === 'light' ? 0.5 : 0.75);
     shadowMat.needsUpdate = true;
@@ -238,7 +310,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
   setLook(theme, grid);
 
   const updateFoliage = (dt: number, points: readonly THREE.Vector3[], animate: boolean) => hedge?.update(dt, points, animate);
-  /** Shade the hedge under the pieces. `light` points from the cube toward the light. */
+  /** Shade the hedge or paper under the pieces. `light` points from the cube toward the light. */
   const updateCover = (pieces: readonly CoverPiece[], light: THREE.Vector3) => {
     if (!cover) return;
     cover.uniforms.uLight.value.copy(light);

@@ -42,7 +42,7 @@ The cube's grid grows with the arrow count while the cube stays the same size on
 **Play modes:** Challenge keeps the original rules. Zen offers the same puzzles without lost hearts or undo limits. Switch modes from the menu; each has separate saved progress and the last-used mode is remembered. New game and Restart apply only to the selected mode. A skippable guided introduction appears for first-time players on level 1. Open How to Play → Guide Me to repeat it on the current puzzle without resetting progress.
 
 **Settings:**
-- **Theme** — one choice sets the whole look: the puzzle pieces, the cube's surface, the scenery behind the cube and its default colours. Classic Paper (arrows on paper), Caterpillar Garden (caterpillars on a leafy hedge, with a background of leaves), Candy Shop (striped candy ropes on sprinkled pink icing), Woodland Cabin (wood), Winter Frost (frosted glass, falling-snow backdrop) and Zen Stone (stone, raked-sand backdrop). Themes live in `src/themes.ts`; the backdrops are at the end of `src/style.css`.
+- **Theme** — one choice sets the whole look: the puzzle pieces, the cube's surface, the scenery behind the cube and its default colours. Classic Paper (felt arrows on a school notebook), Caterpillar Garden (caterpillars on a leafy hedge, with a background of leaves), Candy Shop (striped candy ropes on sprinkled pink icing), Woodland Cabin (wood), Winter Frost (frosted glass, falling-snow backdrop) and Zen Stone (stone, raked-sand backdrop). Themes live in `src/themes.ts`; the backdrops are at the end of `src/style.css`.
 - **Display** — Appearance (Auto / Light / Dark, works with every theme), Grid on cube (on / off), and Piece colors: *Match theme* (default) or a fixed palette, including High Contrast, which stays distinct for colorblind players. Palettes live in `src/palettes.ts`.
 - **Feedback** — sound, haptics and ambient effects.
 
@@ -107,6 +107,8 @@ Import the GitHub repo at vercel.com/new; it detects Vite (build `npm run build`
 ## New graphics (2.0)
 
 Caterpillar Garden is the first theme in the 2.0 look. The hedge is a repeating picture of dense boxwood with its own light directions (`public/art/garden`, drawn by `docs/art/hedge.py`), under real 3D sprigs (`src/hedge.ts`). `src/cover.ts` keeps a small map of where the caterpillars lie, which presses down and shades the leaves beneath them. Caterpillars turn their heads to look at the player, upright from every side, and lean toward the way they will go; the head is always the front end. Moods come at random and in each one's own time (happy, laughing, surprised, winking, cheeky, curious, sleepy, yawning, grumpy, sad), with a matching nod or tilt; Reduced Motion keeps them calm. The faces are the `POSES` table in `src/creatures.ts`. The pictures load only with this theme and are kept for offline play; without them the older painted moss shows instead.
+
+Classic Paper is a school notebook: ruled paper with a margin on the page and on every face of the cube (`ruledPaper` in `src/board.ts`), and arrows cut from thick felt with a round tail (the `cutout` piece style). The grid setting adds pencil lines across the rules. Its paper grain and felt fibers are in `public/art/classic`, drawn by `docs/art/notebook.py`. `src/cover.ts` also gives the arrows their soft shadows.
 
 ## Daily puzzles and progress
 

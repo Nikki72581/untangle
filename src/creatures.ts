@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** How the puzzle pieces are drawn. Chosen by the theme (src/themes.ts).
- * Classic: flat arrows. Caterpillar: sculpted creatures with faces.
+ * Classic: flat arrows. Cutout: arrows cut from thick felt, with a round tail. Caterpillar: sculpted creatures with faces.
  * Candy: round, glossy candy ropes with spiral stripes and a chunky arrow tip.
  * Neon: slim glowing tubes that cast a soft pool of coloured light on the cube. */
-export type PieceStyle = 'classic' | 'caterpillar' | 'candy' | 'neon';
+export type PieceStyle = 'classic' | 'cutout' | 'caterpillar' | 'candy' | 'neon';
 /** Round, vertex-shaded bodies (as opposed to the flat swept arrows). */
 export const isRound = (style: PieceStyle) => style === 'caterpillar' || style === 'candy';
 export type Expression = 'calm' | typeof expressions[number];
@@ -103,6 +103,7 @@ export const caterpillarHeadGeometry = headGeometry('caterpillar');
 /** All dimensions remain within the existing scaled piece footprint. */
 export function creatureRadius(style: PieceStyle, s: number) {
   if (style === 'classic') return 0.16;
+  if (style === 'cutout') return CUTOUT.half;
   if (style === 'neon') return NEON_RADIUS;
   if (style === 'candy') return CANDY_RADIUS;
   // A row of round beads, smaller toward the tail.
@@ -115,7 +116,9 @@ export const BEAD = 0.27;
 const BEAD_RADIUS = 0.272;
 export const CANDY_RADIUS = 0.15;
 // Caterpillars are nearly round, pressed a little into the leaves.
-export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : style === 'candy' ? 0.82 : style === 'neon' ? 0.45 : 0.78;
+/** Felt cut-outs, in cells: half the strip's width, half its thickness, and the round tail. */
+export const CUTOUT = { half: 0.145, thick: 0.05, tail: 0.25 } as const;
+export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : style === 'cutout' ? CUTOUT.thick / CUTOUT.half : style === 'candy' ? 0.82 : style === 'neon' ? 0.45 : 0.78;
 /** Neon tubes are slimmer than classic arrows, so the glow around them reads as light. */
 export const NEON_RADIUS = 0.12;
 /** Candy rope stripes: 0 on the base colour, 1 on a cream stripe. The stripes

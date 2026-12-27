@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
 import type { CoverPath } from './cover';
-import { HEAD_PLACEMENT, CANDY_RADIUS, isRound, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, headGesture, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE, hasFace, shadeSkin, skinTone } from './creatures';
+import { HEAD_PLACEMENT, CANDY_RADIUS, CUTOUT, isRound, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, headGesture, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE, hasFace, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, FaceActivity, FaceWeights } from './creatures';
 import { PIECE_SCALE, ARROW_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
@@ -29,6 +29,58 @@ function arrowHead(depth: number, bevel: number, segments: number) {
 const headGeo = arrowHead(0.05, 0.016, 2);
 // A slightly thicker, rounder tip for the neon tubes.
 const neonHeadGeo = arrowHead(0.05, 0.02, 2);
+
+/** Give a flat cut-out picture coordinates in cells, so its felt matches the strip's. */
+function feltCoords(g: THREE.BufferGeometry) {
+  const p = g.getAttribute('position');
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) uv.set([p.getX(i) + p.getY(i), p.getZ(i)], i * 2);
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+const CUTOUT_BEVEL = 0.022;
+/** Lay a drawn shape flat, as thick as the felt strip and centred on it. */
+function cutout(shape: THREE.Shape) {
+  const depth = (CUTOUT.thick - CUTOUT_BEVEL) * 2;
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: CUTOUT_BEVEL, bevelSize: CUTOUT_BEVEL, bevelOffset: -CUTOUT_BEVEL, bevelSegments: 3, curveSegments: 20 });
+  g.rotateX(Math.PI / 2);
+  g.translate(0, depth / 2, 0);
+  return feltCoords(g);
+}
+/** A broad arrowhead with softly rounded corners. */
+const cutoutHeadGeo = (() => {
+  const s = new THREE.Shape(), corners: [number, number][] = [[0, 0.45], [0.36, -0.1], [-0.36, -0.1]], r = 0.07;
+  corners.forEach((c, i) => {
+    const before = corners[(i + 2) % 3], after = corners[(i + 1) % 3];
+    const toward = (to: [number, number]) => { const d = Math.hypot(to[0] - c[0], to[1] - c[1]); return [c[0] + (to[0] - c[0]) / d * r, c[1] + (to[1] - c[1]) / d * r]; };
+    const [a, b] = [toward(before), toward(after)];
+    if (i) s.lineTo(a[0], a[1]); else s.moveTo(a[0], a[1]);
+    s.quadraticCurveTo(c[0], c[1], b[0], b[1]);
+  });
+  s.closePath();
+  return cutout(s);
+})();
+const cutoutTailGeo = cutout(new THREE.Shape().absarc(0, 0, CUTOUT.tail, 0, Math.PI * 2, false));
+const CUTOUT_BEND = 0.34;
+/** The strip's cross-section: flat on top with rounded edges, as [across, up, normal across, normal up]. */
+const CUTOUT_RING = Array.from({ length: 16 }, (_, j) => {
+  // Four points round each edge, two on each flat side.
+  const quarter = Math.floor(j / 4), t = (j % 4) / 3 * Math.PI / 2 + quarter * Math.PI / 2;
+  const sx = quarter === 0 || quarter === 3 ? 1 : -1, sy = quarter < 2 ? 1 : -1;
+  const c = Math.cos(t), s = Math.sin(t);
+  return [sx * (CUTOUT.half - CUTOUT_BEVEL) + c * CUTOUT_BEVEL, sy * (CUTOUT.thick - CUTOUT_BEVEL) + s * CUTOUT_BEVEL, c, s];
+});
+/** The felt's fibers, shared by every arrow and loaded the first time they're needed. */
+let felt: Promise<{ normalMap: THREE.Texture; map: THREE.Texture }> | null = null;
+function loadFelt() {
+  if (typeof document === 'undefined') return Promise.reject(new Error('no document'));
+  const load = (name: string) => new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}art/classic/${name}.webp`).then(t => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+    t.repeat.setScalar(0.9);
+    return t;
+  });
+  return felt ??= Promise.all([load('felt'), load('felt-tone')]).then(([normalMap, map]) => ({ normalMap, map }));
+}
 
 /**
  * Neon glow: a soft ribbon of light lying on the cube under each tube. Its
@@ -121,8 +173,8 @@ export function setEdgeShade(mat: THREE.MeshPhysicalMaterial, strength: number) 
 /** Surface finish per style. Classic stays matte; caterpillars get a soft velvet
  * sheen at their edges and candy a glossy sugar coat, so light shows their curvature. */
 function applyFinish(mat: THREE.MeshPhysicalMaterial, style: PieceStyle) {
-  setEdgeShade(mat, style === 'classic' || style === 'neon' ? 0 : style === 'candy' ? 0.22 : 0.38);
-  mat.roughness = style === 'candy' ? 0.35 : style === 'caterpillar' ? 0.62 : style === 'neon' ? 0.3 : 0.6;
+  setEdgeShade(mat, style === 'classic' || style === 'cutout' || style === 'neon' ? 0 : style === 'candy' ? 0.22 : 0.38);
+  mat.roughness = style === 'candy' ? 0.35 : style === 'caterpillar' ? 0.62 : style === 'neon' ? 0.3 : style === 'cutout' ? 0.9 : 0.6;
   mat.sheen = style === 'caterpillar' ? 0.22 : 0;
   mat.sheenRoughness = 0.45;
   mat.sheenColor.set('#fff4e0');
@@ -215,7 +267,7 @@ export class ArrowView {
   }
 
   private pieceScale() {
-    return this.style === 'classic' ? ARROW_SCALE : this.style === 'caterpillar' ? PIECE_SCALE * CATERPILLAR_SCALE : PIECE_SCALE;
+    return this.style === 'classic' ? ARROW_SCALE : this.style === 'cutout' ? 1 : this.style === 'caterpillar' ? PIECE_SCALE * CATERPILLAR_SCALE : PIECE_SCALE;
   }
 
   private buildPath(N: number) {
@@ -330,6 +382,15 @@ export class ArrowView {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
+    if (this.style === 'cutout') {
+      // Felt runs along the strip and moves with it. Across: the outline, unrolled.
+      const uv = new Float32Array(this.count * this.rings * 2);
+      for (let i = 0; i < this.count; i++) for (let j = 0; j < this.rings; j++) {
+        const [x, y] = CUTOUT_RING[j];
+        uv.set([x + y, Math.min(i * this.spacing, this.bodyLen)], (i * this.rings + j) * 2);
+      }
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    }
     if (isRound(this.style)) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
     const idx: number[] = [];
     for (let i = 0; i < this.count - 1; i++) {
@@ -367,7 +428,7 @@ export class ArrowView {
     const nv = new THREE.Vector3();
     // Caterpillars and candy are round, shaded bodies; classic arrows are flat
     // and neon tubes are slim, slightly rounded ribbons.
-    const round = isRound(this.style);
+    const round = isRound(this.style), cut = this.style === 'cutout';
     const flat = this.style === 'classic' ? FLAT : creatureThickness(this.style);
     const colors = this.skinColorsReady ? undefined : this.body.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
     // Candy stripes are cream whatever the piece's colour. Vertex colours
@@ -394,6 +455,11 @@ export class ArrowView {
         const cy = Math.sin(a);
         p.copy(smp.pos).addScaledVector(right, cx * radius).addScaledVector(up, cy * radius * flat);
         nv.copy(right).multiplyScalar(cx * flat).addScaledVector(up, cy).normalize();
+        if (cut) {
+          const [x, y, nx, ny] = CUTOUT_RING[j];
+          p.copy(smp.pos).addScaledVector(right, x).addScaledVector(up, y);
+          nv.copy(right).multiplyScalar(nx).addScaledVector(up, ny);
+        }
         const index = i * this.rings + j;
         pos.setXYZ(index, p.x, p.y, p.z);
         nor.setXYZ(index, nv.x, nv.y, nv.z);
@@ -411,8 +477,10 @@ export class ArrowView {
         }
       }
       if (i === 0) {
-        this.tail.scale.set(radius, radius * flat, radius);
-        this.tail.position.copy(smp.pos);
+        if (cut) this.tail.scale.setScalar(1);
+        else this.tail.scale.set(radius, radius * flat, radius);
+        // The tail disc and head sit a hair proud of the strip, so their tops don't flicker into it.
+        this.tail.position.copy(smp.pos).addScaledVector(up, cut ? 0.006 : 0);
         this.tail.quaternion.setFromUnitVectors(UP, up);
       }
     }
@@ -517,10 +585,10 @@ export class ArrowView {
   setStyle(style: PieceStyle) {
     if (style === this.style) return;
     this.style = style;
-    this.usePath(style === 'neon' ? NEON_BEND : style === 'caterpillar' ? CATERPILLAR_BEND : 0);
+    this.usePath(style === 'neon' ? NEON_BEND : style === 'cutout' ? CUTOUT_BEND : style === 'caterpillar' ? CATERPILLAR_BEND : 0);
     const round = isRound(style);
     // More samples only for the round bodies (finer still for candy stripes); Classic remains unchanged.
-    this.rings = style === 'candy' ? 20 : round ? 16 : RING;
+    this.rings = style === 'candy' ? 20 : round || style === 'cutout' ? 16 : RING;
     this.spacing = style === 'candy' ? 0.03 : round ? BEAD / 8 : SPACING;
     this.count = Math.ceil(this.bodyLen / this.spacing) + 1;
     this.body.geometry.dispose();
@@ -529,11 +597,13 @@ export class ArrowView {
     this.mat.vertexColors = round;
     this.mat.needsUpdate = true;
     applyFinish(this.mat, style);
+    this.tail.geometry = style === 'cutout' ? cutoutTailGeo : sphereGeo;
+    this.setFelt(style === 'cutout');
     this.setHalo(style === 'neon');
     this.paint();
     if (!hasFace(style)) {
-      this.head.geometry = style === 'candy' ? candyHeadGeo : style === 'neon' ? neonHeadGeo : headGeo;
-      this.head.position.set(0, 0, 0);
+      this.head.geometry = style === 'candy' ? candyHeadGeo : style === 'neon' ? neonHeadGeo : style === 'cutout' ? cutoutHeadGeo : headGeo;
+      this.head.position.set(0, style === 'cutout' ? 0.006 : 0, 0);
       this.head.scale.setScalar(1);
       this.headRig.scale.setScalar(this.pieceScale());
       if (this.face) {
@@ -633,6 +703,15 @@ export class ArrowView {
   private neonRest() {
     const lit = this.marked ? 0.12 : 1;
     return { core: (this.dark ? 0.85 : 0.32) * lit, glow: (this.dark ? 0.9 : 0.42) * lit };
+  }
+
+  private setFelt(on: boolean) {
+    if (!on) { this.mat.map = this.mat.normalMap = null; return; }
+    loadFelt().then(maps => {
+      if (this.style !== 'cutout') return;
+      Object.assign(this.mat, maps);
+      this.mat.needsUpdate = true;
+    }, () => { /* offline before the art was ever fetched: plain felt */ });
   }
 
   private setHalo(on: boolean) {
@@ -815,7 +894,15 @@ export class ArrowView {
       const a = [0, 1, 2].reduce((m, k) => Math.abs(n[k]) > Math.abs(n[m]) ? k : m, 0);
       const face = a * 2 + (n[a] < 0 ? 1 : 0);
       if (paths[paths.length - 1]?.face !== face) paths.push({ face, points: [] });
-      paths[paths.length - 1].points.push([p[(a + 1) % 3] + N / 2, p[(a + 2) % 3] + N / 2]);
+      const path = paths[paths.length - 1];
+      path.points.push([p[(a + 1) % 3] + N / 2, p[(a + 2) % 3] + N / 2]);
+      if (this.style === 'cutout') {
+        if (i === 0) path.tail = CUTOUT.tail;
+        if (i === count) {
+          const t = this.sample(Math.max(0, distance - 0.01)).tan, d = [t.x, t.y, t.z];
+          path.tip = [d[(a + 1) % 3], d[(a + 2) % 3]];
+        }
+      }
     }
     return paths;
   }

@@ -12,7 +12,7 @@ export interface Palette {
 }
 
 export const PALETTES: Palette[] = [
-  { id: 'classic', name: 'Classic', colors: ['#d16942', '#7eaea3', '#eba65d', '#a497c0', '#2f5d52', '#df8768', '#87a0b3', '#a6436c'] },
+  { id: 'classic', name: 'Classic', colors: ['#f0643f', '#3f7fd2', '#f2b02a', '#a077cf', '#2f9b78', '#d8435f', '#4fb6c6', '#ee8fb0'] },
   { id: 'river', name: 'River Valley', colors: ['#7eaea3', '#2f5d52', '#eba65d', '#d16942', '#5f8f82', '#c98a4b'] },
   { id: 'desert', name: 'Desert Dusk', colors: ['#a497c0', '#5d4a75', '#e7b47a', '#bf634c', '#d98b6f', '#8a6f9e'] },
   { id: 'coast', name: 'Coastal Morning', colors: ['#87a0b3', '#4d6a49', '#6fb3b6', '#d9b45c', '#df8768', '#3f6f8a'] },
