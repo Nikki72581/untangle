@@ -418,7 +418,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .look-preview .piece-preview i, .look-preview .piece-preview b { background: var(--piece); }
 
 .look-classic { --prev-top: #fbf6ee; --prev-bottom: #efe5d7; --tile: #fffaf3; --piece: #d16942; }
-.look-garden { --prev-top: #f1f5e8; --prev-bottom: #e1ead3; --tile: radial-gradient(ellipse 5px 3px at 35% 40%, #7f9c68 0 90%, transparent 100%) 0 0 / 14px 12px, radial-gradient(ellipse 4.5px 2.8px at 70% 65%, #557543 0 90%, transparent 100%) 4px 3px / 16px 13px, #628a4b; --piece: #f0c24f; }
+.look-garden { --prev-top: #f1f5e8; --prev-bottom: #e1ead3; --tile: #759046 url('/art/garden/leaf.webp') center / cover no-repeat; --piece: #e8b53e; }
 .look-candy { --prev-top: #fdf0f3; --prev-bottom: #f6e1ea; --tile: radial-gradient(circle at 3px 3px, #7cc6e4 0 1.4px, transparent 1.6px), radial-gradient(circle at 9px 8px, #f5c25e 0 1.4px, transparent 1.6px), #f9dde5; --piece: #e2496f; }
 .look-candy .look-tile { background-size: 12px 11px, 12px 11px, auto; }
 .look-cabin { --prev-top: #f6ebdc; --prev-bottom: #ead8c1; --tile: repeating-linear-gradient(8deg, #e3c8a6 0 4px, #cba67e 5px, #e3c8a6 7px); --piece: #b4452e; }
@@ -620,33 +620,17 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 :root[data-theme='dark'][data-look='classic'] {
   --scene-art: radial-gradient(ellipse 85% 46% at 50% 46%, rgba(94,142,152,.2), transparent 74%);
 }
+
 :root[data-look='garden'] {
-  /* A bright clearing behind the hedge; branches out of focus in the top corners. */
-  --scene-art: radial-gradient(ellipse 90% 46% at 50% 50%, rgba(255,255,236,.75), transparent 75%);
+  --scene-art: linear-gradient(180deg, rgba(248,250,229,.42), rgba(229,241,210,.15)), url('/art/garden/garden-bokeh.webp') center / cover no-repeat;
   --scene-top: #d3e2ba;
   --scene-bottom: #c9dbad;
-  --leaf-shade: rgba(92,132,58,.42);
 }
 :root[data-theme='dark'][data-look='garden'] {
-  --scene-art: radial-gradient(ellipse 95% 46% at 50% 50%, rgba(92,150,96,.2), transparent 75%);
+  --scene-art: linear-gradient(180deg, rgba(11,26,19,.77), rgba(14,30,21,.70)), url('/art/garden/garden-bokeh.webp') center / cover no-repeat;
   --scene-top: #14281c;
   --scene-bottom: #0e1d14;
-  --leaf-shade: rgba(86,132,72,.4);
 }
-:root[data-look='garden'] .card { isolation: isolate; }
-:root[data-look='garden'] .card::before,
-:root[data-look='garden'] .card::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  top: 0;
-  width: min(56%, 40dvh);
-  aspect-ratio: 13 / 19;
-  background: var(--leaf-shade);
-  pointer-events: none;
-}
-:root[data-look='garden'] .card::before { left: 0; -webkit-mask: url('/art/garden/shade-left.webp') 0 0 / 100% 100% no-repeat; mask: url('/art/garden/shade-left.webp') 0 0 / 100% 100% no-repeat; }
-:root[data-look='garden'] .card::after { right: 0; -webkit-mask: url('/art/garden/shade-right.webp') 0 0 / 100% 100% no-repeat; mask: url('/art/garden/shade-right.webp') 0 0 / 100% 100% no-repeat; }
 :root[data-look='candy'] {
   /* Cream, with soft rainbows glowing in from the corners. */
   --scene-art: radial-gradient(circle at -70px -50px, rgba(176,132,232,0) 124px, rgba(176,132,232,0.22) 150px, rgba(96,170,240,0.22) 161px, rgba(116,208,150,0.22) 172px, rgba(250,214,96,0.22) 183px, rgba(250,160,84,0.22) 194px, rgba(240,112,120,0.22) 205px, rgba(240,112,120,0) 242px),
@@ -765,7 +749,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 :root[data-look='neon'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #a4adc8; --frame: #eef2fb; --line: #a9b3cf; }
 :root[data-theme='dark'][data-look='neon'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #2c365a; --frame: #161d38; --line: #36426c; }
 /* The same scenery in the theme picker's previews. */
-.look-garden { --prev-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cdefs%3E%3Cg id='l'%3E%3Cpath d='M0 0C10-13 30-13 40 0C30 13 10 13 0 0Z'/%3E%3Cpath d='M3 0H36M14 0l6-5M14 0l6 5M24 0l5-4M24 0l5 4' fill='none' stroke='%23f4f8e8' stroke-opacity='.45' stroke-width='1.3' stroke-linecap='round'/%3E%3C/g%3E%3C/defs%3E%3Cg fill-opacity='0.55'%3E%3Cuse href='%23l' fill='%238fb26a' transform='translate(22 36) rotate(-28) scale(1.1)'/%3E%3Cuse href='%23l' fill='%236f9a52' transform='translate(120 22) rotate(18) scale(0.9)'/%3E%3Cuse href='%23l' fill='%23a9c787' transform='translate(176 70) rotate(-62) scale(1.2)'/%3E%3Cuse href='%23l' fill='%237ea85d' transform='translate(70 92) rotate(40) scale(1.0)'/%3E%3Cuse href='%23l' fill='%238fb26a' transform='translate(150 140) rotate(-12) scale(1.15)'/%3E%3Cuse href='%23l' fill='%236f9a52' transform='translate(24 150) rotate(64) scale(0.95)'/%3E%3Cuse href='%23l' fill='%23a9c787' transform='translate(96 176) rotate(-40) scale(1.05)'/%3E%3Cuse href='%23l' fill='%237ea85d' transform='translate(186 196) rotate(24) scale(0.8)'/%3E%3Cuse href='%23l' fill='%238fb26a' transform='translate(60 30) rotate(82) scale(0.7)'/%3E%3Cuse href='%23l' fill='%236f9a52' transform='translate(124 96) rotate(-80) scale(0.75)'/%3E%3Cuse href='%23l' fill='%23a9c787' transform='translate(8 208) rotate(-8) scale(0.8)'/%3E%3C/g%3E%3C/svg%3E"); }
+.look-garden { --prev-art: url('/art/garden/garden-bokeh.webp'); background-size: cover; }
 .look-candy { --prev-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cg opacity='0.55'%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f08aa6' transform='translate(55 31) rotate(117)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237cc6e4' transform='translate(20 85) rotate(66)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f5c25e' transform='translate(18 81) rotate(7)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23a990e0' transform='translate(71 20) rotate(16)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237fcfa8' transform='translate(69 126) rotate(22)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f08aa6' transform='translate(41 98) rotate(171)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237cc6e4' transform='translate(91 66) rotate(176)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f5c25e' transform='translate(17 130) rotate(52)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23a990e0' transform='translate(30 26) rotate(56)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237fcfa8' transform='translate(124 35) rotate(105)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f08aa6' transform='translate(99 62) rotate(99)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237cc6e4' transform='translate(19 18) rotate(37)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f5c25e' transform='translate(105 70) rotate(57)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23a990e0' transform='translate(92 73) rotate(54)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237fcfa8' transform='translate(121 108) rotate(44)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f08aa6' transform='translate(90 84) rotate(158)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237cc6e4' transform='translate(112 50) rotate(176)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f5c25e' transform='translate(27 69) rotate(136)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23a990e0' transform='translate(31 78) rotate(7)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237fcfa8' transform='translate(104 117) rotate(103)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f08aa6' transform='translate(133 54) rotate(125)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237cc6e4' transform='translate(93 91) rotate(82)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f5c25e' transform='translate(128 142) rotate(85)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23a990e0' transform='translate(103 18) rotate(126)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%237fcfa8' transform='translate(101 149) rotate(148)'/%3E%3Crect x='-7' y='-2' width='14' height='4' rx='2' fill='%23f08aa6' transform='translate(50 64) rotate(120)'/%3E%3C/g%3E%3C/svg%3E"); }
 .look-cabin { --prev-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cg fill='none' stroke='%23a77d55' stroke-opacity='0.22' stroke-width='1.4'%3E%3Cpath d='M0 14C60 20 140 8 200 14' /%3E%3Cpath d='M0 40C60 36 140 44 200 40' /%3E%3Cpath d='M0 66C60 74 140 58 200 66' /%3E%3Cpath d='M0 92C60 86 140 98 200 92' /%3E%3Cpath d='M0 118C60 123 140 113 200 118' /%3E%3Cpath d='M0 146C60 138 140 154 200 146' /%3E%3Cpath d='M0 172C60 176 140 168 200 172' /%3E%3Cpath d='M0 194C60 191 140 197 200 194' /%3E%3Cellipse cx='130' cy='104' rx='14' ry='5'/%3E%3Cellipse cx='130' cy='104' rx='7' ry='2.4'/%3E%3C/g%3E%3C/svg%3E"); }
 .look-winter { --prev-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='210' height='210'%3E%3Cdefs%3E%3Cg id='f' stroke-linecap='round'%3E%3Cpath d='M0-9V9M-7.8-4.5L7.8 4.5M-7.8 4.5L7.8-4.5'/%3E%3Cpath d='M-3-7L0-4 3-7M-3 7L0 4 3 7' /%3E%3C/g%3E%3C/defs%3E%3Cg fill='none' stroke='%238fb5c7' stroke-width='1.4' opacity='0.45'%3E%3Cuse href='%23f' transform='translate(30 34) scale(1)'/%3E%3Cuse href='%23f' transform='translate(140 26) scale(0.7)'/%3E%3Cuse href='%23f' transform='translate(96 96) scale(1.2)'/%3E%3Cuse href='%23f' transform='translate(20 150) scale(0.8)'/%3E%3Cuse href='%23f' transform='translate(170 150) scale(1)'/%3E%3Cuse href='%23f' transform='translate(70 180) scale(0.6)'/%3E%3Cuse href='%23f' transform='translate(180 86) scale(0.55)'/%3E%3Ccircle cx='60' cy='60' r='2' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='120' cy='140' r='1.6' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='160' cy='200' r='2' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='10' cy='90' r='1.4' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='110' cy='10' r='1.5' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='196' cy='40' r='1.8' stroke='none' fill='%238fb5c7'/%3E%3C/g%3E%3C/svg%3E"); }

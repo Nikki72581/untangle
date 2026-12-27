@@ -129,7 +129,7 @@ const CATERPILLAR_BEND = 0.46; // caterpillars take wider, softer turns
 /** How far a caterpillar's head may turn away from straight out of its face, to look at the player. */
 const LOOK_LIMIT = 0.95;
 /** Height of the leaves a caterpillar's body rests on, in cells. */
-const LEAF_BED = 0.05;
+const LEAF_BED = 0.014;
 let glowTexture: THREE.Texture | null = null;
 function glowMap() {
   if (glowTexture) return glowTexture;
@@ -221,13 +221,13 @@ export function setEdgeShade(mat: THREE.MeshPhysicalMaterial, strength: number, 
 function applyFinish(mat: THREE.MeshPhysicalMaterial, style: PieceStyle) {
   if (style === 'neon') shadeTube(mat);
   else setEdgeShade(mat, style === 'classic' || isCutout(style) ? 0 : style === 'candy' ? 0.34 : 0.38, style === 'candy');
-  mat.roughness = style === 'candy' ? 0.16 : style === 'caterpillar' ? 0.62 : style === 'neon' ? 0.3 : style === 'cutout' ? 0.9 : style === 'painted' ? 0.55 : style === 'carved' ? 0.8 : 0.6;
+  mat.roughness = style === 'candy' ? 0.16 : style === 'caterpillar' ? 0.48 : style === 'neon' ? 0.3 : style === 'cutout' ? 0.9 : style === 'painted' ? 0.55 : style === 'carved' ? 0.8 : 0.6;
   mat.toneMapped = style !== 'neon'; // tone mapping would wash out the light
-  mat.sheen = style === 'caterpillar' ? 0.22 : 0;
+  mat.sheen = style === 'caterpillar' ? 0.12 : 0;
   mat.sheenRoughness = 0.45;
   mat.sheenColor.set('#fff4e0');
-  mat.clearcoat = style === 'candy' ? 1 : style === 'painted' ? 0.35 : 0;
-  mat.clearcoatRoughness = style === 'painted' ? 0.4 : 0.06;
+  mat.clearcoat = style === 'candy' ? 1 : style === 'painted' ? 0.35 : style === 'caterpillar' ? 0.18 : 0;
+  mat.clearcoatRoughness = style === 'painted' || style === 'caterpillar' ? 0.4 : 0.06;
   mat.envMap = style === 'candy' && typeof document !== 'undefined' ? shopLight() : null;
   mat.envMapIntensity = 1.15;
 }
@@ -564,7 +564,7 @@ export class ArrowView {
 
     const h = this.sample(this.offset + this.bodyLen + (round ? 0.0001 : 0));
     // Raise the head to the body's centre line (candy: radius × thickness + clearance).
-    if (round) h.pos.addScaledVector(h.nrm, (this.style === 'candy' ? CANDY_RADIUS * creatureThickness('candy') + 0.024 : HEAD_RADIUS * 0.8) * this.pieceScale() + (this.style === 'caterpillar' ? LEAF_BED : 0) - LIFT);
+    if (round) h.pos.addScaledVector(h.nrm, (this.style === 'candy' ? CANDY_RADIUS * creatureThickness('candy') + 0.024 : HEAD_RADIUS * 0.94) * this.pieceScale() + (this.style === 'caterpillar' ? LEAF_BED : 0) - LIFT);
     const hUp = h.nrm.addScaledVector(h.tan, -h.nrm.dot(h.tan)).normalize();
     const hRight = new THREE.Vector3().crossVectors(hUp, h.tan);
     this.headRig.position.copy(h.pos);
@@ -692,7 +692,7 @@ export class ArrowView {
       this.headRig.scale.setScalar(this.pieceScale());
       if (!this.face) {
         // A gentle satin gloss keeps the eyes lively without harsh reflections.
-        const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.46, metalness: 0, clearcoat: 0.65, clearcoatRoughness: 0.22, transparent: true });
+        const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.55, metalness: 0, clearcoat: 0.25, clearcoatRoughness: 0.4, transparent: true });
         setEdgeShade(material, 0.2);
         this.face = new THREE.Mesh(animatedFaceGeometry(style), material);
         this.face.userData.arrowId = this.def.id;
@@ -898,17 +898,6 @@ export class ArrowView {
     return this.sample(this.edgeS).pos;
   }
 
-  /** Sample only moving pieces for the cosmetic leaf reaction, in cube-local units. */
-  foliageProbes(out: THREE.Vector3[]) {
-    if (this.state !== 'exiting' && this.state !== 'bump') return;
-    const count = Math.max(1, Math.ceil(this.bodyLen / 0.55));
-    for (let i = 0; i <= count; i++) {
-      const distance = this.offset + this.bodyLen * i / count;
-      if (distance > this.edgeS + 0.25) break;
-      out.push(this.sample(distance).pos);
-    }
-  }
-
   /**
    * Turn a caterpillar's head so its face is upright and looks at the player,
    * leaning a little toward where it is going. `eye` and `up` are the camera's
@@ -969,11 +958,11 @@ export class ArrowView {
   }
 }
 
-/** Caterpillar: shade in the creases between beads and a light crest on top of each. */
+/** Caterpillar: shade the shallow creases and a light crest on top of each. */
 function caterpillarDetail(s: number, cy: number) {
   const fold = 0.5 - 0.5 * Math.cos(s * Math.PI * 2 / BEAD); // 0 on a bead, 1 in a crease
   const crest = (1 - fold) * Math.pow(Math.max(0, cy), 2);
-  return -0.17 * Math.pow(fold, 2.2) + 0.055 * crest;
+  return -0.065 * Math.pow(fold, 4) + 0.025 * crest;
 }
 
 /** A two-vertex-wide ribbon with `stations` rows; positions and UVs are set by layoutGlow(). */

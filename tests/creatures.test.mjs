@@ -6,7 +6,7 @@ import { candyHead, creatureRadius, creatureThickness, skinTone, faceGeometry, a
 test('sculpted profiles are dimensional, tapered, and inside the cell', () => {
   assert.equal(creatureThickness('classic'), 0.2);
   assert.equal(creatureRadius('classic', 0.5, 3), 0.16);
-  // Caterpillars are pressed a little into the leaves, but still dimensional.
+  // Silk inchworms rest on the leaf, still dimensional.
   assert.ok(creatureThickness('caterpillar') >= 0.5 && creatureThickness('caterpillar') < 0.8);
   assert.ok(creatureRadius('caterpillar', 0) < creatureRadius('caterpillar', BEAD * 5));
   for (const style of ['caterpillar', 'candy']) {
@@ -15,13 +15,15 @@ test('sculpted profiles are dimensional, tapered, and inside the cell', () => {
       assert.ok(Number.isFinite(r) && r > 0 && r < 0.28);
     }
   }
-  assert.ok(creatureRadius('caterpillar', BEAD * 4) > creatureRadius('caterpillar', BEAD * 4.5));
+  const crest = creatureRadius('caterpillar', BEAD * 4), crease = creatureRadius('caterpillar', BEAD * 4.5);
+  assert.ok(crest > crease);
+  assert.ok(crease / crest > 0.94, 'continuous silk silhouette, not beads');
   // A head and a body in neighbouring cells don't touch.
   assert.ok((HEAD_RADIUS + creatureRadius('caterpillar', BEAD * 4)) * PIECE_SCALE * CATERPILLAR_SCALE < 0.40);
   // Visual footprint shrinks without changing the shared movement scale or other themes.
-  assert.ok(CATERPILLAR_SCALE >= 0.72 && CATERPILLAR_SCALE <= 0.80);
-  assert.ok(2 * HEAD_RADIUS * PIECE_SCALE * CATERPILLAR_SCALE < 0.46);
-  assert.ok(2 * creatureRadius('caterpillar', BEAD * 4) * PIECE_SCALE * CATERPILLAR_SCALE < 0.32);
+  assert.ok(CATERPILLAR_SCALE >= 0.64 && CATERPILLAR_SCALE <= 0.70);
+  assert.ok(2 * HEAD_RADIUS * PIECE_SCALE * CATERPILLAR_SCALE < 0.36);
+  assert.ok(2 * creatureRadius('caterpillar', BEAD * 4) * PIECE_SCALE * CATERPILLAR_SCALE < 0.29);
   assert.ok(BEAD >= 0.24 && BEAD <= 0.30);
   // Candy is a round rope that still fits within the cell.
   assert.ok(creatureThickness('candy') > 0.6 && creatureThickness('candy') <= 1);
@@ -40,7 +42,7 @@ test('shared expression geometries have finite positions, normals and vertex col
   };
   validate(caterpillarHeadGeometry);
   caterpillarHeadGeometry.computeBoundingBox();
-  assert.ok(caterpillarHeadGeometry.boundingBox.max.y < 1.46, 'compact feelers');
+  assert.ok(caterpillarHeadGeometry.boundingBox.max.y <= 1.001, 'smooth head without feelers');
   for (const style of ['caterpillar']) {
     for (const expression of ['calm', ...FACE_TARGETS.slice(0, -4)]) {
       const geometry = faceGeometry(style, expression);

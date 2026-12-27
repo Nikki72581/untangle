@@ -123,7 +123,6 @@ class Game {
 
   level!: Level;
   private views: ArrowView[] = [];
-  private foliagePoints: THREE.Vector3[] = [];
   private feedback = new Feedback();
   private effects = new Effects();
   private celebration = new Celebration();
@@ -245,10 +244,10 @@ class Game {
       b.setAttribute('aria-pressed', String(on));
     });
     document.documentElement.dataset.look = this.look.id;
-    // The garden gets less fill and more sun, so the leaves have depth.
+    // Soft directional light lends the smooth leaf and inchworms depth.
     const sunny = this.look.id === 'garden';
-    this.ambient.intensity = sunny ? (dark ? 0.85 : 1.05) : dark ? 1.25 : 1.3;
-    this.keyLight.intensity = sunny ? (dark ? 2.1 : 2.7) : 1.85;
+    this.ambient.intensity = sunny ? (dark ? 0.95 : 1.15) : dark ? 1.25 : 1.3;
+    this.keyLight.intensity = sunny ? (dark ? 1.8 : 2.2) : 1.85;
     this.cube?.setLook(t, this.showGrid, this.look.surface);
     this.effects.configure(this.look.surface, t, this.showEffects);
   }
@@ -1330,11 +1329,6 @@ class Game {
       if (edge && environmental) this.effects.release(edge.multiplyScalar(CUBE_SIZE / this.level.N), new THREE.Vector3(...v.def.dir), v.headNormal(), arrowColor(this.palette, v.def.id));
     }
     this.effects.update(dt, environmental);
-    if (this.look.surface === 'garden' && this.cube) {
-      this.foliagePoints.length = 0;
-      if (environmental) for (const v of this.views) v.foliageProbes(this.foliagePoints);
-      this.cube.updateFoliage(dt, this.foliagePoints, environmental);
-    }
     this.cube?.updateCover(this.views, this.lightDir.copy(this.keyLight.position).applyQuaternion(this.camera.quaternion).normalize());
     this.root.position.y = environmental ? Math.sin(t * 1.1) * 0.06 : 0;
     if (animate) this.celebration.update(dt);

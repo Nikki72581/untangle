@@ -27,9 +27,9 @@ export function skinTone(up: number, detail = 0): [number, number, number] {
 
 /** Relative to PIECE_SCALE: keep the garden creatures within their cells while
  * retaining the full puzzle path and its generous tap target. */
-export const CATERPILLAR_SCALE = 0.76;
+export const CATERPILLAR_SCALE = 0.68;
 /** Before the head rig's scale, like everything else on the head. */
-export const HEAD_RADIUS = 0.39;
+export const HEAD_RADIUS = 0.335;
 /** Where each creature's head sits on its face rig (+Z out of the face, +Y the top of the head). */
 export const HEAD_PLACEMENT = {
   caterpillar: { position: [0, 0, 0], scale: [HEAD_RADIUS, HEAD_RADIUS * 0.97, HEAD_RADIUS] },
@@ -37,34 +37,9 @@ export const HEAD_PLACEMENT = {
 
 const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-type Mound = { at: [number, number, number]; height: number; width: number };
-/** Sculpted mounds per creature, positioned in head-rig space (so they line up
- * with the eyes and cheeks placed by faceGeometry). */
-const MOUNDS: Record<Creature, Mound[]> = {
-  // Soft cheeks on an otherwise round head.
-  caterpillar: [-1, 1].map((side): Mound => ({ at: [side * 0.2, -0.08, 0.3], height: 0.045, width: 0.1 })),
-};
-const moundDirections = new Map<Creature, { dir: THREE.Vector3; height: number; width: number }[]>();
-function mounds(style: Creature) {
-  let list = moundDirections.get(style);
-  if (!list) {
-    const { position, scale } = HEAD_PLACEMENT[style];
-    list = MOUNDS[style].map(m => ({
-      dir: new THREE.Vector3((m.at[0] - position[0]) / scale[0], (m.at[1] - position[1]) / scale[1], (m.at[2] - position[2]) / scale[2]).normalize(),
-      height: m.height, width: m.width,
-    }));
-    moundDirections.set(style, list);
-  }
-  return list;
-}
-
-/** The head's surface, in the head mesh's local space, along a direction from its centre.
- * Used both for the head mesh and for the finer mouth patch, so the two match exactly. */
-function headSurface(style: Creature, dir: THREE.Vector3, out = new THREE.Vector3()) {
-  out.copy(dir).normalize();
-  let bump = 0;
-  for (const c of mounds(style)) bump += c.height * Math.exp(-(1 - out.dot(c.dir)) / c.width);
-  return out.multiplyScalar(1 + bump);
+/** The silk inchworm has a smooth, compact head without antennae or cheek bumps. */
+function headSurface(_style: Creature, dir: THREE.Vector3, out = new THREE.Vector3()) {
+  return out.copy(dir).normalize();
 }
 
 /** Fill local geometry with palette-relative color, rather than replacing the palette. */
@@ -76,32 +51,9 @@ export function shadeSkin(geometry: THREE.BufferGeometry) {
   return geometry;
 }
 
-// A continuous head surface; facial features are fitted to it, not cut out.
-function headGeometry(style: Creature) {
-  const geometry = new THREE.SphereGeometry(1, 28, 18);
-  const p = geometry.getAttribute('position');
-  const v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    headSurface(style, v, v);
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  geometry.computeVertexNormals();
-  // Feelers with round tips, in the caterpillar's own color.
-  const parts: THREE.BufferGeometry[] = [geometry];
-  for (const side of [-1, 1]) {
-    const curve = new THREE.CatmullRomCurve3([vec(side * 0.31, 0.86, -0.05), vec(side * 0.34, 1.08, -0.06), vec(side * 0.44, 1.26, 0), vec(side * 0.55, 1.32, 0.05)]);
-    parts.push(new THREE.TubeGeometry(curve, 7, 0.052, 6, false));
-    const tip = new THREE.SphereGeometry(0.105, 10, 7);
-    tip.translate(side * 0.55, 1.32, 0.05);
-    parts.push(tip);
-  }
-  const merged = mergeGeometries(parts);
-  if (!merged) throw new Error('Could not merge creature head geometry');
-  merged.computeBoundingSphere();
-  return shadeSkin(merged);
-}
-export const caterpillarHeadGeometry = headGeometry('caterpillar');
+// The head is a single softly rounded surface; its expression is a separate morph mesh.
+export const caterpillarHeadGeometry = shadeSkin(new THREE.SphereGeometry(1, 24, 16));
+caterpillarHeadGeometry.computeBoundingSphere();
 
 /** All dimensions remain within the existing scaled piece footprint. */
 export function creatureRadius(style: PieceStyle, s: number) {
@@ -109,17 +61,18 @@ export function creatureRadius(style: PieceStyle, s: number) {
   if (isCutout(style)) return CUTOUT.half;
   if (style === 'neon') return NEON_RADIUS;
   if (style === 'candy') return CANDY_RADIUS;
-  // A row of round beads, smaller toward the tail.
+  // One continuous silk-like body. Tiny rounded creases suggest segments,
+  // rather than pinching each segment into a separate bead.
   const t = Math.min(1, Math.max(0, s) / 0.72);
-  const off = Math.abs(s / BEAD - Math.round(s / BEAD)) * BEAD;
-  return BEAD_RADIUS * Math.sqrt(1 - (off / (BEAD * 0.65)) ** 2) * (0.7 + 0.3 * t * t * (3 - 2 * t));
+  const fold = Math.pow(0.5 - 0.5 * Math.cos(s * Math.PI * 2 / BEAD), 4);
+  return BEAD_RADIUS * (1 - 0.045 * fold) * (0.82 + 0.18 * t * t * (3 - 2 * t));
 }
-/** Distance between the caterpillar's beads, in cells. */
+/** Spacing between the inchworm's fine segment creases, in cells. */
 export const BEAD = 0.27;
 const BEAD_RADIUS = 0.272;
 /** Before PIECE_SCALE. */
 export const CANDY_RADIUS = 0.17;
-// Caterpillars are nearly round, pressed a little into the leaves.
+// Inchworms are nearly round, resting close to the leaf surface.
 /** Cut-outs, in cells: half the strip's width, half its thickness. */
 export const CUTOUT = { half: 0.145, thick: 0.05 } as const;
 export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : isCutout(style) ? CUTOUT.thick / CUTOUT.half : style === 'candy' ? 0.92 : style === 'neon' ? 0.5 : 0.78;
@@ -248,13 +201,13 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
   const cached = faces.get(key);
   if (cached) return cached;
   const parts: THREE.BufferGeometry[] = [];
-  const add = (g: THREE.BufferGeometry, color: string, tint?: (i: number) => THREE.Color) => {
+  const add = (g: THREE.BufferGeometry, color: string) => {
     const c = new THREE.Color(color);
     const normals = g.getAttribute('normal');
     const rgb = new Float32Array(normals.count * 3);
     for (let i = 0; i < normals.count; i++) {
       const k = 0.88 + 0.15 * normals.getY(i) + 0.04 * normals.getZ(i);
-      const tone = tint ? tint(i) : c;
+      const tone = c;
       rgb.set([tone.r * k, tone.g * k, tone.b * k], i * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
@@ -273,76 +226,20 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 6, radius, 5, false), color);
 
   const shape: PoseShape = { ...CALM, ...POSES[pose] };
-  const ink = '#44292d', lid = '#50343a';
-  // A single soft iris/pupil surface, no stacked rings or decorative eye lines.
-  const gazeX = pose === 'left' ? -0.16 : pose === 'right' ? 0.16 : 0;
-  const gazeY = pose === 'up' ? 0.15 : pose === 'down' ? -0.15 : 0;
+  const ink = '#412c30', lid = '#4a3635';
+  // Warm pin-dot eyes with no sclera, rings, brows or cheek decals.
+  // Gaze shifts along the head surface and every pose retains identical topology.
+  const gazeX = pose === 'left' ? -0.07 : pose === 'right' ? 0.07 : 0;
+  const gazeY = pose === 'up' ? 0.07 : pose === 'down' ? -0.07 : 0;
   for (const side of [-1, 1]) {
     const height = shape.eyes[side < 0 ? 0 : 1], shut = height === 0;
-    const close = shut ? 0.035 : height;
-    const normal = vec(side * 0.3, 0.14, 0.94).normalize();
-    const right = vec(1, 0, 0).addScaledVector(normal, -normal.x).normalize();
-    const up = new THREE.Vector3().crossVectors(normal, right).normalize();
-    const tilt = side * shape.tilt;
-    right.applyAxisAngle(normal, tilt); up.applyAxisAngle(normal, tilt);
-    const center = surface(style, side * 0.39, 0.18, 0.92, -0.016);
-    const rx = 0.108, ry = 0.119, rz = 0.041;
-    const sink = shut ? -0.045 : 0;
-    const depthScale = shut ? 0.12 : 1;
-    const at = (x: number, y: number, z: number) => center.clone().addScaledVector(right, x)
-      .addScaledVector(up, y * close).addScaledVector(normal, z * depthScale + sink);
-    const sclera = new THREE.SphereGeometry(1, 20, 12);
-    sclera.scale(rx, ry * close, rz * depthScale);
-    sclera.applyMatrix4(new THREE.Matrix4().makeBasis(right, up, normal));
-    const origin = at(0, 0, 0);
-    sclera.translate(origin.x, origin.y, origin.z);
-    add(sclera, '#fff8ed');
-
-    // Project the colored cap onto the same ellipsoid as the white. The
-    // gradient makes the pupil and iris read as one warm, glossy feature.
-    const capDir = vec(gazeX, gazeY + 0.025, 1).normalize();
-    const rotation = new THREE.Quaternion().setFromUnitVectors(vec(0, 0, 1), capDir);
-    const capPoint = (x: number, y: number, lift = 0.0018) => {
-      const d = vec(x, y, Math.sqrt(Math.max(0, 1 - x*x - y*y))).applyQuaternion(rotation);
-      return at(d.x * rx, d.y * ry, d.z * rz + lift);
-    };
-    const segments = 24, rings = 6, capRadius = 0.83;
-    const pos: number[] = [], idx: number[] = [], colors: THREE.Color[] = [];
-    const pupil = new THREE.Color('#241b20');
-    const iris = new THREE.Color('#77513d');
-    const rim = new THREE.Color('#49332b');
-    for (let j = 0; j <= rings; j++) {
-      const r = j / rings;
-      for (let i = 0; i <= segments; i++) {
-        const a = i / segments * Math.PI * 2;
-        const p = capPoint(Math.cos(a) * r * capRadius, Math.sin(a) * r * capRadius);
-        pos.push(p.x, p.y, p.z);
-        const tone = pupil.clone().lerp(iris, ease((r - 0.63) / 0.30));
-        tone.lerp(rim, 0.22 * ease((r - 0.91) / 0.09));
-        colors.push(tone);
-      }
-    }
-    for (let j = 0; j < rings; j++) for (let i = 0; i < segments; i++) {
-      const a = j * (segments + 1) + i, b = a + 1, c = a + segments + 1, d = c + 1;
-      idx.push(a, c, d, a, d, b);
-    }
-    const cap = new THREE.BufferGeometry();
-    cap.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    cap.setIndex(idx); cap.computeVertexNormals();
-    add(cap, '#1c1216', i => colors[i]);
-    // Small soft reflections rather than oversized white spots; the gentle
-    // eye shapes carry the expression, without a floating brow or dark outline.
-    oval(capPoint(-0.24, 0.35, 0.0038), vec(0.020, 0.024 * close, 0.004 * depthScale), '#fffefa', normal, 5);
-    oval(capPoint(0.26, -0.24, 0.0038), vec(0.008, 0.010 * close, 0.003 * depthScale), '#fffefa', normal, 5);
-    // A small closed-eye smile appears ONLY when that eye is shut; the curve is
-    // otherwise buried in the head. No upper outline or floating eyebrow.
-    const lidAt = (x: number, y: number) => center.clone().addScaledVector(right, x)
-      .addScaledVector(up, y).addScaledVector(normal, shut ? 0.03 : -0.075);
-    tube([lidAt(-0.074, -shape.arch / 3), lidAt(0, shape.arch), lidAt(0.074, -shape.arch / 3)], shape.line, lid);
-
-    // Rosy cheeks, low and to the sides.
-    oval(surface(style, side * 0.77, -0.24, 0.85, 0.002), vec(0.041, 0.025, 0.005),
-      '#edaa94', vec(side * 0.68, -0.18, 0.7).normalize(), 6);
+    const x = side * 0.36 + gazeX, y = 0.12 + gazeY;
+    const normal = vec(x, y, 1).normalize();
+    const center = surface(style, x, y, 1, shut ? -0.027 : 0);
+    oval(center, vec(0.041, 0.046 * (shut ? 0.12 : height), 0.014), ink, normal, 7);
+    const lidAt = (dx: number, dy: number) => surface(style, x + dx, y + dy, 1, shut ? 0.007 : -0.048);
+    const arch = shape.arch * 1.6;
+    tube([lidAt(-0.12, -arch / 3), lidAt(0, arch), lidAt(0.12, -arch / 3)], 0.0055, lid);
   }
 
   // Mouth is a curved surface patch fitted to the sculpted head. Identical
@@ -351,14 +248,16 @@ function poseGeometry(style: Creature, pose: Pose): THREE.BufferGeometry {
     const cols = 16, rows = 3;
     const pos: number[] = [], idx: number[] = [];
     // A quiet smile at rest; the tongue only shows in the bigger moods.
-    const { width, opening, smile, lean, tongue: open, poke } = shape;
+    const { tongue: open } = shape;
+    const width = shape.width * 0.66, opening = shape.opening * 0.66;
+    const smile = shape.smile * 0.65, lean = shape.lean * 0.65, poke = shape.poke * 0.4;
     for (let j = 0; j <= rows; j++) {
       for (let i = 0; i <= cols; i++) {
         const u = i / cols * 2 - 1;
         const x = u * width * (tongue ? (open ? 0.6 : 0.001) : 1);
         const a = x / width;
         const envelope = Math.sqrt(Math.max(0.0001, 1 - a * a));
-        const mid = -0.2 - smile * (1 - a * a) + lean * a;
+        const mid = -0.16 - smile * (1 - a * a) + lean * a;
         const half = opening * 0.5 * envelope;
         const v = j / rows;
         const round = Math.sqrt(Math.max(0.0001, 1 - u * u));

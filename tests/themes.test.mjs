@@ -16,7 +16,7 @@ test('every theme is complete and uses a real palette', () => {
   assert.ok(!LOOKS.some(l => l.pieces === 'snake'));
 });
 
-test('caterpillars come with the garden hedge', () => {
+test('silk inchworms keep the original garden theme identity', () => {
   const garden = lookById('garden');
   assert.equal(garden.pieces, 'caterpillar');
   assert.equal(garden.surface, 'garden');
