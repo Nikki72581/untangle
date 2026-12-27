@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LOOKS, lookById, lookFromLegacy } from '../src/themes.ts';
+import { hasFace } from '../src/creatures.ts';
 import { PALETTES, paletteById } from '../src/palettes.ts';
 
 test('every theme is complete and uses a real palette', () => {
@@ -9,16 +10,18 @@ test('every theme is complete and uses a real palette', () => {
     assert.ok(!ids.has(look.id), look.id);
     ids.add(look.id);
     assert.ok(look.name && look.description);
-    assert.ok(['classic', 'cutout', 'painted', 'carved', 'caterpillar', 'candy', 'neon'].includes(look.pieces));
+    assert.ok(['classic', 'cutout', 'painted', 'carved', 'botanical', 'candy', 'neon'].includes(look.pieces));
     assert.ok(PALETTES.some(p => p.id === look.palette), look.palette);
     assert.equal(paletteById(look.palette).id, look.palette);
   }
   assert.ok(!LOOKS.some(l => l.pieces === 'snake'));
 });
 
-test('caterpillars come with the garden hedge', () => {
+test('botanical paths keep the original garden theme identity but remove faces', () => {
   const garden = lookById('garden');
-  assert.equal(garden.pieces, 'caterpillar');
+  assert.equal(garden.name, 'Botanical Garden');
+  assert.equal(garden.pieces, 'botanical');
+  assert.ok(LOOKS.every(look => !hasFace(look.pieces)));
   assert.equal(garden.surface, 'garden');
 });
 
@@ -39,7 +42,8 @@ test('unknown themes fall back to Classic', () => {
 test('old piece and material settings map to the closest theme', () => {
   assert.equal(lookFromLegacy(null, null).id, 'classic');
   assert.equal(lookFromLegacy('paper', 'classic').id, 'classic');
-  assert.equal(lookFromLegacy('paper', 'caterpillar').id, 'garden');
+  assert.equal(lookFromLegacy('paper', 'caterpillar').pieces, 'botanical');
+  assert.equal(lookFromLegacy('paper', 'botanical').id, 'garden');
   assert.equal(lookFromLegacy('stone', 'snake').id, 'garden');
   assert.equal(lookFromLegacy('garden', 'classic').id, 'garden');
   assert.equal(lookFromLegacy('wood', null).id, 'cabin');

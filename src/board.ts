@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { Hedge, HEDGE_TINT } from './hedge';
 import { shopLight } from './gloss';
 import { buildPearls } from './pearls';
-import { Cover, LIGHT_STROKES, ROPE_STROKES, SHEET_STROKES, shadeGlass, shadeHedge, shadeSheet } from './cover';
+import { Cover, LIGHT_STROKES, PETAL_STROKES, ROPE_STROKES, SHEET_STROKES, shadeGlass, shadeSheet } from './cover';
 import type { CoverPiece, GlassUniforms, IceUniforms, SheetFinish } from './cover';
 
 export type Theme = 'light' | 'dark';
@@ -16,37 +15,14 @@ const PALETTE = {
   dark: { face: '#36525a', line: '#5f7d85', dot: '#7796a0', shadow: '0,0,0' },
 };
 
-// Garden's painted moss only shows until the hedge picture has loaded.
-const MOSS = { light: ['#628a4b', '#557c41', '#6b9354', '#86a96c'], dark: ['#32503a', '#2a4531', '#395a40', '#4b6d4e'] };
-// A fixed seed makes changing settings or themes visually consistent.
-function paintMoss(g: CanvasRenderingContext2D, size: number, theme: Theme, N: number) {
-  const [base, shade, mid, light] = MOSS[theme];
-  let seed = 0x9e3779b9;
-  const rand = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
-  g.fillStyle = base;
-  g.fillRect(0, 0, size, size);
-  // A few large, faint leaf shapes give texture without the busy foliage bed.
-  const count = Math.min(900, Math.max(60, N * N * 3));
-  for (let i = 0; i < count; i++) {
-    const x = rand() * size, y = rand() * size, angle = rand() * Math.PI * 2;
-    const r = size / N * (0.28 + rand() * 0.22);
-    g.save(); g.translate(x, y); g.rotate(angle);
-    g.fillStyle = [shade, mid, light][Math.floor(rand() * 3)]; g.globalAlpha = 0.3;
-    g.beginPath(); g.moveTo(-r, 0); g.quadraticCurveTo(0, -r * 0.8, r, 0); g.quadraticCurveTo(0, r * 0.8, -r, 0); g.fill();
-    g.restore();
-  }
-  g.globalAlpha = 1;
-}
-
-function faceTexture(N: number, theme: Theme, grid: boolean, material: 'paper' | 'garden') {
+function faceTexture(N: number, theme: Theme, grid: boolean) {
   const p = PALETTE[theme];
-  const cell = Math.max(24, Math.min(material === 'paper' ? 96 : 64, Math.floor(2048 / N)));
+  const cell = Math.max(24, Math.min(96, Math.floor(2048 / N)));
   const c = document.createElement('canvas');
   c.width = c.height = cell * N;
   const g = c.getContext('2d')!;
   g.fillStyle = p.face;
   g.fillRect(0, 0, c.width, c.height);
-  if (material === 'garden') paintMoss(g, c.width, theme, N);
   if (!grid) return finish(c);
   g.strokeStyle = p.line;
   g.lineWidth = Math.max(1.5, cell / 44);
@@ -95,8 +71,8 @@ function shadowTexture(color: string, strength: number) {
 }
 
 /** A crisper cube, with the board's picture laid flat on each face and turned over differently, so one board looks like six. */
-function woodBlock(N: number) {
-  const g: THREE.BufferGeometry = new RoundedBoxGeometry(N, N, N, 4, 0.13), p = g.getAttribute('position'), uv = g.getAttribute('uv') as THREE.BufferAttribute;
+function woodBlock(N: number, radius = 0.13) {
+  const g: THREE.BufferGeometry = new RoundedBoxGeometry(N, N, N, 4, radius), p = g.getAttribute('position'), uv = g.getAttribute('uv') as THREE.BufferAttribute;
   const across: ((x: number, y: number, z: number) => [number, number])[] = [
     (_, y, z) => [-z, y], (_, y, z) => [z, y], (x, _, z) => [x, -z], (x, _, z) => [x, z], (x, y) => [x, y], (x, y) => [-x, y],
   ];
@@ -152,35 +128,19 @@ function dress(mat: THREE.MeshStandardMaterial, name: string, times: number, pla
   }, () => { /* the plain color stays */ });
 }
 
-/** The hedge under the sprigs: a picture of dense boxwood that repeats every few
- * cells. Until it has loaded (or if it can't), the painted moss stands in. */
-const HEDGE_CELLS = 3;
-let hedgeArt: { map: THREE.Texture; normalMap: THREE.Texture } | null = null;
-function hedgeBed(N: number, theme: Theme, cover: Cover) {
-  const plain = faceTexture(N, theme, false, 'garden');
-  const mat = new THREE.MeshStandardMaterial({ map: plain, roughness: 0.78, metalness: 0 });
-  shadeHedge(mat, cover.uniforms, false);
-  let gone = false;
-  mat.addEventListener('dispose', () => { gone = true; plain.dispose(); });
-  const apply = (art: NonNullable<typeof hedgeArt>) => {
-    if (gone) return;
-    for (const t of [art.map, art.normalMap]) t.repeat.setScalar(N / HEDGE_CELLS);
-    Object.assign(mat, art);
+/** One real leaf picture per face, with soft contact shadows from moving inchworms.
+ * The color and bump map are shared across boards; the plain leaf color is an offline fallback. */
+function leafSurface(cover: Cover, depth: { value: number }) {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.73, metalness: 0, bumpScale: 0.035 });
+  shadeSheet(mat, cover.uniforms, depth, 'grooves');
+  mat.addEventListener('dispose', () => { mat.userData.gone = true; });
+  loadArt('garden/leaf', 1, true).then(picture => {
+    if (mat.userData.gone) return;
+    picture.wrapS = picture.wrapT = THREE.ClampToEdgeWrapping;
+    mat.map = mat.bumpMap = picture;
     mat.color.set(mat.userData.tint);
     mat.needsUpdate = true;
-  };
-  mat.userData.tint = '#ffffff';
-  if (hedgeArt) apply(hedgeArt);
-  else {
-    const loader = new THREE.TextureLoader();
-    // The app serves the game from a folder, so the address follows Vite's base.
-    Promise.all(['hedge', 'hedge-normal'].map(name => loader.loadAsync(`${import.meta.env.BASE_URL}art/garden/${name}.webp`))).then(([map, normalMap]) => {
-      map.colorSpace = THREE.SRGBColorSpace;
-      for (const t of [map, normalMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
-      hedgeArt = { map, normalMap };
-      apply(hedgeArt);
-    }, () => { /* offline before the art was ever fetched: the painted moss stays */ });
-  }
+  }, () => { /* keep the plain green surface */ });
   return mat;
 }
 
@@ -200,9 +160,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
   shadow.position.y = -size / 2 - 0.5;
 
   const foliage = new THREE.Group();
-  let hedge: Hedge | null = null;
   let cover: Cover | null = null;
-  let bed: THREE.MeshStandardMaterial | null = null;
   let sheet: THREE.MeshStandardMaterial | null = null;
   let sheetOf: MaterialId | null = null;
   let pearls: ReturnType<typeof buildPearls> | null = null;
@@ -214,9 +172,9 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
   const glass: GlassUniforms = { uMist: { value: null }, uReady: { value: 0 }, uEdge: { value: new THREE.Color() } };
   const box = core.geometry;
   const disposeFoliage = () => {
-    hedge?.dispose(); cover?.dispose(); bed?.dispose(); sheet?.dispose();
+    cover?.dispose(); sheet?.dispose();
     if (pearls) { pearls.removeFromParent(); pearls.geometry.dispose(); pearls.material.dispose(); pearls.dispose(); }
-    hedge = null; cover = null; bed = null; sheet = null; sheetOf = null; pearls = null;
+    cover = null; sheet = null; sheetOf = null; pearls = null;
     core.material = mat;
     if (core.geometry !== box) { core.geometry.dispose(); core.geometry = box; }
   };
@@ -226,16 +184,20 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
     if (look === currentLook) return;
     currentLook = look;
     if (surface === 'garden') {
-      if (!hedge) {
+      if (!sheet || sheetOf !== 'garden') {
         disposeFoliage();
-        cover = new Cover(N);
-        hedge = new Hedge(N, t, cover);
-        bed = hedgeBed(N, t, cover);
-        foliage.add(hedge.mesh);
-      } else hedge.setTheme(t);
-      bed!.userData.tint = HEDGE_TINT[t];
-      bed!.color.set(HEDGE_TINT[t]);
-      cover!.uniforms.uGrid.value = showGrid ? 0.6 : 0;
+        cover = new Cover(N, PETAL_STROKES, 40);
+        sheet = leafSurface(cover, sheetDepth);
+        sheetOf = 'garden';
+        core.geometry = woodBlock(N, Math.min(0.30, N * 0.045));
+      }
+      const day = t === 'light';
+      sheet.userData.tint = day ? '#ffffff' : '#b7c9b0';
+      sheet.color.set(sheet.map ? sheet.userData.tint : day ? '#8ba74e' : '#526c42');
+      sheet.toneMapped = false;
+      sheetDepth.value = day ? 0.45 : 0.57;
+      cover!.uniforms.uGrid.value = showGrid ? (day ? 0.16 : 0.24) : 0;
+      sheet.needsUpdate = true;
     } else if (surface === 'paper') {
       if (!sheet || sheetOf !== 'paper') {
         disposeFoliage();
@@ -245,7 +207,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
         sheetOf = 'paper';
       }
       sheet.map?.dispose();
-      sheet.map = sheet.emissiveMap = faceTexture(N, t, showGrid, 'paper');
+      sheet.map = sheet.emissiveMap = faceTexture(N, t, showGrid);
       // Light paper skips tone mapping, which would grey it down.
       sheet.toneMapped = t === 'dark';
       sheet.emissive.set(t === 'light' ? '#3a3835' : '#000000');
@@ -332,19 +294,18 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
       glass.uEdge.value.set(t === 'light' ? '#c3cfe6' : '#9fb0dc');
       cover!.uniforms.uGrid.value = showGrid ? 0.34 : 0;
     }
-    core.material = bed ?? sheet ?? mat;
+    core.material = sheet ?? mat;
     shadowMat.map?.dispose();
     shadowMat.map = shadowTexture(t === 'light' && FLOOR_SHADOW[surface] || PALETTE[t].shadow, t === 'light' ? 0.5 : 0.75);
     shadowMat.needsUpdate = true;
   };
   setLook(theme, grid);
 
-  const updateFoliage = (dt: number, points: readonly THREE.Vector3[], animate: boolean) => hedge?.update(dt, points, animate);
   /** Shade the surface under the pieces. `light` points from the cube toward the light. */
   const updateCover = (pieces: readonly CoverPiece[], light: THREE.Vector3) => {
     if (!cover) return;
     cover.uniforms.uLight.value.copy(light);
     cover.update(pieces);
   };
-  return { core, shadow, foliage, setLook, updateFoliage, updateCover, disposeFoliage };
+  return { core, shadow, foliage, setLook, updateCover, disposeFoliage };
 }

@@ -6,7 +6,7 @@ import { candyHead, creatureRadius, creatureThickness, skinTone, faceGeometry, a
 test('sculpted profiles are dimensional, tapered, and inside the cell', () => {
   assert.equal(creatureThickness('classic'), 0.2);
   assert.equal(creatureRadius('classic', 0.5, 3), 0.16);
-  // Caterpillars are pressed a little into the leaves, but still dimensional.
+  // Silk inchworms rest on the leaf, still dimensional.
   assert.ok(creatureThickness('caterpillar') >= 0.5 && creatureThickness('caterpillar') < 0.8);
   assert.ok(creatureRadius('caterpillar', 0) < creatureRadius('caterpillar', BEAD * 5));
   for (const style of ['caterpillar', 'candy']) {
@@ -15,13 +15,15 @@ test('sculpted profiles are dimensional, tapered, and inside the cell', () => {
       assert.ok(Number.isFinite(r) && r > 0 && r < 0.28);
     }
   }
-  assert.ok(creatureRadius('caterpillar', BEAD * 4) > creatureRadius('caterpillar', BEAD * 4.5));
+  const crest = creatureRadius('caterpillar', BEAD * 4), crease = creatureRadius('caterpillar', BEAD * 4.5);
+  assert.ok(crest > crease);
+  assert.ok(crease / crest > 0.94, 'continuous silk silhouette, not beads');
   // A head and a body in neighbouring cells don't touch.
   assert.ok((HEAD_RADIUS + creatureRadius('caterpillar', BEAD * 4)) * PIECE_SCALE * CATERPILLAR_SCALE < 0.40);
   // Visual footprint shrinks without changing the shared movement scale or other themes.
-  assert.ok(CATERPILLAR_SCALE >= 0.72 && CATERPILLAR_SCALE <= 0.80);
-  assert.ok(2 * HEAD_RADIUS * PIECE_SCALE * CATERPILLAR_SCALE < 0.46);
-  assert.ok(2 * creatureRadius('caterpillar', BEAD * 4) * PIECE_SCALE * CATERPILLAR_SCALE < 0.32);
+  assert.ok(CATERPILLAR_SCALE >= 0.64 && CATERPILLAR_SCALE <= 0.70);
+  assert.ok(2 * HEAD_RADIUS * PIECE_SCALE * CATERPILLAR_SCALE < 0.36);
+  assert.ok(2 * creatureRadius('caterpillar', BEAD * 4) * PIECE_SCALE * CATERPILLAR_SCALE < 0.29);
   assert.ok(BEAD >= 0.24 && BEAD <= 0.30);
   // Candy is a round rope that still fits within the cell.
   assert.ok(creatureThickness('candy') > 0.6 && creatureThickness('candy') <= 1);
@@ -40,7 +42,7 @@ test('shared expression geometries have finite positions, normals and vertex col
   };
   validate(caterpillarHeadGeometry);
   caterpillarHeadGeometry.computeBoundingBox();
-  assert.ok(caterpillarHeadGeometry.boundingBox.max.y < 1.46, 'compact feelers');
+  assert.ok(caterpillarHeadGeometry.boundingBox.max.y <= 1.001, 'smooth head without feelers');
   for (const style of ['caterpillar']) {
     for (const expression of ['calm', ...FACE_TARGETS.slice(0, -4)]) {
       const geometry = faceGeometry(style, expression);
@@ -124,4 +126,49 @@ test('the boiled-sweet arrowhead is closed, faces outward and stays in its cell'
     assert.ok(face.reduce((s, w, k) => s + w * normal[k], 0) > 0);
   }
   for (let i = 0; i < p.count; i++) assert.ok(at(p, i).every(v => Math.abs(v) < 0.46));
+});
+
+test('botanical stem and sculpted petal are slim, directional and faceless', async () => {
+  const { petalHead, PETAL_STEM_RADIUS, PETAL_LIFT, isRound } = await import('../src/creatures.ts');
+  assert.ok(isRound('botanical'));
+  assert.ok(!hasFace('botanical'));
+  assert.ok(creatureRadius('botanical', 0) < PETAL_STEM_RADIUS);
+  assert.equal(creatureRadius('botanical', 1), PETAL_STEM_RADIUS);
+  const petal = petalHead();
+  petal.computeBoundingBox();
+  const { min, max } = petal.boundingBox;
+  assert.ok(max.x > PETAL_STEM_RADIUS * 1.9 && max.x < 0.28);
+  assert.ok(max.z > 0.4 && max.z < 0.5);
+  assert.ok(-min.y < PETAL_STEM_RADIUS * creatureThickness('botanical') + PETAL_LIFT);
+  for (const attr of ['position', 'normal', 'color']) {
+    assert.ok(petal.getAttribute(attr).array.every(Number.isFinite));
+  }
+  const p = petal.getAttribute('position'), n = petal.getAttribute('normal');
+  for (let i = 0; i < p.count; i++) {
+    if (p.getX(i) > 0.15) assert.ok(n.getX(i) > 0, 'outward-facing petal normals');
+    if (p.getZ(i) > 0.42) assert.ok(Math.abs(p.getX(i)) < 0.01, 'sharp directional tip');
+  }
+});
+
+test('botanical petals have a deep folded crown and three pairs of relief veins', async () => {
+  const { petalHead } = await import('../src/creatures.ts');
+  const g = petalHead();
+  g.computeBoundingBox();
+  assert.ok(g.boundingBox.max.y > 0.14, 'raised, sculpted crown');
+  assert.ok(g.boundingBox.max.y < 0.18, 'does not become a bulky head');
+  const p = g.getAttribute('position'), c = g.getAttribute('color');
+  const rings = 36;
+  const at = (row, ring) => row * rings + ring;
+  assert.ok(p.getY(at(20, 9)) - p.getY(at(20, 6)) > 0.04, 'central fold stands proud of the lobes');
+  assert.ok(c.getX(at(20, 9)) - c.getX(at(20, 7)) > 0.14, 'visible midrib tint');
+  // Sample both wings at the three vein intersections. Normalizing out the
+  // longitudinal swell tests actual embossed relief, not the broad leaf shape.
+  const relief = (row, ring) => p.getY(at(row, ring)) / Math.pow(Math.sin(Math.PI * row / 40), 0.65);
+  for (const ring of [5, 13]) {
+    for (const row of [13, 21, 29]) {
+      assert.ok(c.getX(at(row, ring)) - c.getX(at(row - 2, ring)) > 0.14, 'vein contrasts with adjacent tissue');
+      assert.ok(relief(row, ring) - relief(row - 2, ring) > 0.005, 'vein is raised, not just painted');
+    }
+  }
+  g.dispose();
 });
