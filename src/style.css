@@ -437,8 +437,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .piece-preview i { position: absolute; width: 38px; height: 9px; left: 9px; top: 13px; background: #8fa99a; border-radius: 12px; }
 .piece-preview b { position: absolute; width: 20px; height: 20px; top: 7px; right: 7px; border-radius: 48%; background: #8fa99a; }
 .piece-preview em { position: absolute; right: 9px; top: 11px; width: 9px; height: 5px; border-radius: 50%; background: radial-gradient(circle at 2px 2px, #27332e 0 1.5px, #fff9ec 1.6px 2.5px, transparent 2.6px), radial-gradient(circle at 7px 2px, #27332e 0 1.5px, #fff9ec 1.6px 2.5px, transparent 2.6px); }
-.piece-classic b { clip-path: polygon(0 0, 100% 50%, 0 100%); border-radius: 0; }
-.piece-classic em { display: none; }
+:is(.piece-classic, .piece-cutout, .piece-painted) b { clip-path: polygon(0 0, 100% 50%, 0 100%); border-radius: 0; }
+:is(.piece-classic, .piece-cutout, .piece-painted) em { display: none; }
 .piece-caterpillar i { height: 13px; top: 11px; -webkit-mask: radial-gradient(circle at 6px 50%, #000 0 6.5px, transparent 7px) 0 0 / 7px 100%; mask: radial-gradient(circle at 6px 50%, #000 0 6.5px, transparent 7px) 0 0 / 7px 100%; }
 .piece-candy i { height: 11px; top: 12px; box-shadow: inset 0 -2px 2px rgba(0, 0, 0, 0.15); background-image: repeating-linear-gradient(-55deg, transparent 0 4px, #fff4e6 4px 7px) !important; }
 .piece-candy b { clip-path: polygon(0 0, 100% 50%, 0 100%); border-radius: 4px; width: 18px; height: 22px; top: 6px; right: 6px; }
@@ -678,15 +678,36 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 :root[data-look='candy'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #ecdccd; --frame: #fffaf4; --line: #e2cfbf; }
 :root[data-theme='dark'][data-look='candy'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #3a4074; --frame: #2a2f5e; --line: #454b82; }
 :root[data-look='cabin'] {
-  --scene-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cg fill='none' stroke='%23a77d55' stroke-opacity='0.22' stroke-width='1.4'%3E%3Cpath d='M0 14C60 20 140 8 200 14' /%3E%3Cpath d='M0 40C60 36 140 44 200 40' /%3E%3Cpath d='M0 66C60 74 140 58 200 66' /%3E%3Cpath d='M0 92C60 86 140 98 200 92' /%3E%3Cpath d='M0 118C60 123 140 113 200 118' /%3E%3Cpath d='M0 146C60 138 140 154 200 146' /%3E%3Cpath d='M0 172C60 176 140 168 200 172' /%3E%3Cpath d='M0 194C60 191 140 197 200 194' /%3E%3Cellipse cx='130' cy='104' rx='14' ry='5'/%3E%3Cellipse cx='130' cy='104' rx='7' ry='2.4'/%3E%3C/g%3E%3C/svg%3E");
-  --scene-top: #f6ebdc;
-  --scene-bottom: #ead8c1;
+  /* A warm plaster wall with the shadow of a maple branch across it, as in Pour. */
+  --scene-art: radial-gradient(ellipse at 74% 14%, rgba(255,246,228,.6), transparent 58%),
+    radial-gradient(ellipse at 90% 96%, rgba(96,58,26,.16), transparent 50%);
+  --scene-top: #ecd8bc;
+  --scene-bottom: #dcc19d;
+  --leaf-shade: rgba(110,66,30,.24);
 }
 :root[data-theme='dark'][data-look='cabin'] {
-  --scene-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cg fill='none' stroke='%23c79a6a' stroke-opacity='0.14' stroke-width='1.4'%3E%3Cpath d='M0 14C60 20 140 8 200 14' /%3E%3Cpath d='M0 40C60 36 140 44 200 40' /%3E%3Cpath d='M0 66C60 74 140 58 200 66' /%3E%3Cpath d='M0 92C60 86 140 98 200 92' /%3E%3Cpath d='M0 118C60 123 140 113 200 118' /%3E%3Cpath d='M0 146C60 138 140 154 200 146' /%3E%3Cpath d='M0 172C60 176 140 168 200 172' /%3E%3Cpath d='M0 194C60 191 140 197 200 194' /%3E%3Cellipse cx='130' cy='104' rx='14' ry='5'/%3E%3Cellipse cx='130' cy='104' rx='7' ry='2.4'/%3E%3C/g%3E%3C/svg%3E");
-  --scene-top: #2a221b;
-  --scene-bottom: #1f1914;
+  --scene-art: radial-gradient(ellipse at 50% 48%, rgba(150,90,48,.2), transparent 56%),
+    radial-gradient(ellipse at 80% 90%, rgba(0,0,0,.24), transparent 54%);
+  --scene-top: #2e1e15;
+  --scene-bottom: #1a100a;
+  --leaf-shade: rgba(168,94,46,.28);
 }
+:root[data-look='cabin'] .card { isolation: isolate; }
+:root[data-look='cabin'] .card::before,
+:root[data-look='cabin'] .card::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  aspect-ratio: 1;
+  background: var(--leaf-shade);
+  -webkit-mask: url('/art/cabin/maple-shadow.webp') 0 0 / 100% 100% no-repeat;
+  mask: url('/art/cabin/maple-shadow.webp') 0 0 / 100% 100% no-repeat;
+  pointer-events: none;
+}
+:root[data-look='cabin'] .card::before { top: 0; left: 0; width: min(72%, 46dvh); transform: scaleX(-1); }
+:root[data-look='cabin'] .card::after { bottom: 0; right: 0; width: min(58%, 38dvh); transform: scaleY(-1); }
+:root[data-look='cabin'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #c9ab86; --frame: #f8ecda; --line: #cdb18d; }
+:root[data-theme='dark'][data-look='cabin'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #563d2b; --frame: #3a281c; --line: #604633; }
 :root[data-look='winter'] {
   --scene-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='210' height='210'%3E%3Cdefs%3E%3Cg id='f' stroke-linecap='round'%3E%3Cpath d='M0-9V9M-7.8-4.5L7.8 4.5M-7.8 4.5L7.8-4.5'/%3E%3Cpath d='M-3-7L0-4 3-7M-3 7L0 4 3 7' /%3E%3C/g%3E%3C/defs%3E%3Cg fill='none' stroke='%238fb5c7' stroke-width='1.4' opacity='0.45'%3E%3Cuse href='%23f' transform='translate(30 34) scale(1)'/%3E%3Cuse href='%23f' transform='translate(140 26) scale(0.7)'/%3E%3Cuse href='%23f' transform='translate(96 96) scale(1.2)'/%3E%3Cuse href='%23f' transform='translate(20 150) scale(0.8)'/%3E%3Cuse href='%23f' transform='translate(170 150) scale(1)'/%3E%3Cuse href='%23f' transform='translate(70 180) scale(0.6)'/%3E%3Cuse href='%23f' transform='translate(180 86) scale(0.55)'/%3E%3Ccircle cx='60' cy='60' r='2' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='120' cy='140' r='1.6' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='160' cy='200' r='2' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='10' cy='90' r='1.4' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='110' cy='10' r='1.5' stroke='none' fill='%238fb5c7'/%3E%3Ccircle cx='196' cy='40' r='1.8' stroke='none' fill='%238fb5c7'/%3E%3C/g%3E%3C/svg%3E");
   --scene-top: #f1f6f8;

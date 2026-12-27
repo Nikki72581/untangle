@@ -3,7 +3,7 @@ import { V3, eq, exitLine, toWorld } from './cube';
 import { shopLight } from './gloss';
 import type { ArrowDef } from './level';
 import type { CoverPath } from './cover';
-import { HEAD_PLACEMENT, CANDY_RADIUS, CANDY_TAIL, CUTOUT, isRound, candyHead, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, headGesture, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE, hasFace, shadeSkin, skinTone } from './creatures';
+import { HEAD_PLACEMENT, CANDY_RADIUS, CANDY_TAIL, CUTOUT, isCutout, isRound, candyHead, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, headGesture, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE, hasFace, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, FaceActivity, FaceWeights } from './creatures';
 import { PIECE_SCALE, ARROW_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
@@ -72,16 +72,24 @@ const CUTOUT_RING = Array.from({ length: 16 }, (_, j) => {
   const c = Math.cos(t), s = Math.sin(t);
   return [sx * (CUTOUT.half - CUTOUT_BEVEL) + c * CUTOUT_BEVEL, sy * (CUTOUT.thick - CUTOUT_BEVEL) + s * CUTOUT_BEVEL, c, s];
 });
-/** The felt's fibers, shared by every arrow and loaded the first time they're needed. */
-let felt: Promise<{ normalMap: THREE.Texture; map: THREE.Texture }> | null = null;
-function loadFelt() {
+/** Felt fibers or painted grain, shared by every arrow and loaded the first time they're needed. */
+type Skin = { normalMap: THREE.Texture; map: THREE.Texture | null };
+const skins = new Map<PieceStyle, Promise<Skin>>();
+function loadSkin(style: 'cutout' | 'painted') {
   if (typeof document === 'undefined') return Promise.reject(new Error('no document'));
-  const load = (name: string) => new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}art/classic/${name}.webp`).then(t => {
+  const load = (name: string, repeat: [number, number]) => new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}art/${name}.webp`).then(t => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-    t.repeat.setScalar(0.9);
+    t.repeat.set(...repeat);
     return t;
   });
-  return felt ??= Promise.all([load('felt'), load('felt-tone')]).then(([normalMap, map]) => ({ normalMap, map }));
+  let skin = skins.get(style);
+  if (!skin) {
+    skin = style === 'cutout'
+      ? Promise.all([load('classic/felt', [0.9, 0.9]), load('classic/felt-tone', [0.9, 0.9])]).then(([normalMap, map]) => ({ normalMap, map }))
+      : load('cabin/paint', [0.7, 0.7]).then(normalMap => ({ normalMap, map: null }));
+    skins.set(style, skin);
+  }
+  return skin;
 }
 
 /**
@@ -189,13 +197,13 @@ export function setEdgeShade(mat: THREE.MeshPhysicalMaterial, strength: number, 
 /** Surface finish per style. Classic stays matte; caterpillars get a soft velvet
  * sheen at their edges and candy a glossy sugar coat, so light shows their curvature. */
 function applyFinish(mat: THREE.MeshPhysicalMaterial, style: PieceStyle) {
-  setEdgeShade(mat, style === 'classic' || style === 'cutout' || style === 'neon' ? 0 : style === 'candy' ? 0.34 : 0.38, style === 'candy');
-  mat.roughness = style === 'candy' ? 0.16 : style === 'caterpillar' ? 0.62 : style === 'neon' ? 0.3 : style === 'cutout' ? 0.9 : 0.6;
+  setEdgeShade(mat, style === 'classic' || isCutout(style) || style === 'neon' ? 0 : style === 'candy' ? 0.34 : 0.38, style === 'candy');
+  mat.roughness = style === 'candy' ? 0.16 : style === 'caterpillar' ? 0.62 : style === 'neon' ? 0.3 : style === 'cutout' ? 0.9 : style === 'painted' ? 0.55 : 0.6;
   mat.sheen = style === 'caterpillar' ? 0.22 : 0;
   mat.sheenRoughness = 0.45;
   mat.sheenColor.set('#fff4e0');
-  mat.clearcoat = style === 'candy' ? 1 : 0;
-  mat.clearcoatRoughness = 0.06;
+  mat.clearcoat = style === 'candy' ? 1 : style === 'painted' ? 0.35 : 0;
+  mat.clearcoatRoughness = style === 'painted' ? 0.4 : 0.06;
   mat.envMap = style === 'candy' && typeof document !== 'undefined' ? shopLight() : null;
   mat.envMapIntensity = 1.15;
 }
@@ -284,7 +292,7 @@ export class ArrowView {
   }
 
   private pieceScale() {
-    return this.style === 'classic' ? ARROW_SCALE : this.style === 'cutout' ? 1 : this.style === 'caterpillar' ? PIECE_SCALE * CATERPILLAR_SCALE : PIECE_SCALE;
+    return this.style === 'classic' ? ARROW_SCALE : isCutout(this.style) ? 1 : this.style === 'caterpillar' ? PIECE_SCALE * CATERPILLAR_SCALE : PIECE_SCALE;
   }
 
   private buildPath(N: number) {
@@ -399,7 +407,7 @@ export class ArrowView {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.count * this.rings * 3), 3));
-    if (this.style === 'cutout') {
+    if (isCutout(this.style)) {
       // Felt runs along the strip and moves with it. Across: the outline, unrolled.
       const uv = new Float32Array(this.count * this.rings * 2);
       for (let i = 0; i < this.count; i++) for (let j = 0; j < this.rings; j++) {
@@ -453,7 +461,7 @@ export class ArrowView {
     const nv = new THREE.Vector3();
     // Caterpillars and candy are round, shaded bodies; classic arrows are flat
     // and neon tubes are slim, slightly rounded ribbons.
-    const round = isRound(this.style), cut = this.style === 'cutout';
+    const round = isRound(this.style), cut = isCutout(this.style);
     const flat = this.style === 'classic' ? FLAT : creatureThickness(this.style);
     const colors = this.skinColorsReady ? undefined : this.body.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
     for (let i = 0; i < this.count; i++) {
@@ -600,10 +608,10 @@ export class ArrowView {
   setStyle(style: PieceStyle) {
     if (style === this.style) return;
     this.style = style;
-    this.usePath(style === 'neon' ? NEON_BEND : style === 'cutout' ? CUTOUT_BEND : style === 'candy' ? CANDY_BEND : style === 'caterpillar' ? CATERPILLAR_BEND : 0);
+    this.usePath(style === 'neon' ? NEON_BEND : isCutout(style) ? CUTOUT_BEND : style === 'candy' ? CANDY_BEND : style === 'caterpillar' ? CATERPILLAR_BEND : 0);
     const round = isRound(style);
     // More samples only for the round bodies ; Classic remains unchanged.
-    this.rings = style === 'candy' ? 20 : round || style === 'cutout' ? 16 : RING;
+    this.rings = style === 'candy' ? 20 : round || isCutout(style) ? 16 : RING;
     this.spacing = style === 'candy' ? 0.06 : round ? BEAD / 8 : SPACING;
     this.count = Math.ceil(this.bodyLen / this.spacing) + 1;
     this.body.geometry.dispose();
@@ -612,13 +620,13 @@ export class ArrowView {
     this.mat.vertexColors = round;
     this.mat.needsUpdate = true;
     applyFinish(this.mat, style);
-    this.tail.geometry = style === 'cutout' ? cutoutTailGeo : style === 'candy' ? candyTailGeo : sphereGeo;
-    this.setFelt(style === 'cutout');
+    this.tail.geometry = isCutout(style) ? cutoutTailGeo : style === 'candy' ? candyTailGeo : sphereGeo;
+    this.setSkin(style);
     this.setHalo(style === 'neon');
     this.paint();
     if (!hasFace(style)) {
-      this.head.geometry = style === 'candy' ? candyHeadGeo : style === 'neon' ? neonHeadGeo : style === 'cutout' ? cutoutHeadGeo : headGeo;
-      this.head.position.set(0, style === 'cutout' ? 0.006 : 0, 0);
+      this.head.geometry = style === 'candy' ? candyHeadGeo : style === 'neon' ? neonHeadGeo : isCutout(style) ? cutoutHeadGeo : headGeo;
+      this.head.position.set(0, isCutout(style) ? 0.006 : 0, 0);
       this.head.scale.setScalar(1);
       this.headRig.scale.setScalar(style === 'candy' ? 1 : this.pieceScale());
       if (this.face) {
@@ -722,13 +730,14 @@ export class ArrowView {
     return { core: (this.dark ? 0.85 : 0.32) * lit, glow: (this.dark ? 0.9 : 0.42) * lit };
   }
 
-  private setFelt(on: boolean) {
-    if (!on) { this.mat.map = this.mat.normalMap = null; return; }
-    loadFelt().then(maps => {
-      if (this.style !== 'cutout') return;
-      Object.assign(this.mat, maps);
+  private setSkin(style: PieceStyle) {
+    this.mat.map = this.mat.normalMap = null;
+    if (style !== 'cutout' && style !== 'painted') return;
+    loadSkin(style).then(skin => {
+      if (this.style !== style) return;
+      Object.assign(this.mat, skin);
       this.mat.needsUpdate = true;
-    }, () => { /* offline before the art was ever fetched: plain felt */ });
+    }, () => { /* offline before the art was ever fetched: a smooth surface */ });
   }
 
   private setHalo(on: boolean) {
@@ -911,7 +920,7 @@ export class ArrowView {
       if (paths[paths.length - 1]?.face !== face) paths.push({ face, points: [] });
       const path = paths[paths.length - 1];
       path.points.push([p[(a + 1) % 3] + N / 2, p[(a + 2) % 3] + N / 2]);
-      if (this.style === 'cutout' || this.style === 'candy') {
+      if (isCutout(this.style) || this.style === 'candy') {
         if (i === 0) path.tail = this.style === 'candy' ? CANDY_TAIL - 0.02 : CUTOUT.tail;
         if (i === count) {
           const t = this.sample(Math.max(0, distance - 0.01)).tan, d = [t.x, t.y, t.z];

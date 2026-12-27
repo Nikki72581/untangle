@@ -23,7 +23,7 @@ export const LOOKS: Look[] = [
   { id: 'classic', name: 'Classic Paper', description: 'Felt arrows on a school notebook', pieces: 'cutout', surface: 'paper', palette: 'classic' },
   { id: 'garden', name: 'Caterpillar Garden', description: 'Caterpillars on a leafy hedge', pieces: 'caterpillar', surface: 'garden', palette: 'garden' },
   { id: 'candy', name: 'Candy Shop', description: 'Rainbow candy on cream icing', pieces: 'candy', surface: 'icing', palette: 'candy' },
-  { id: 'cabin', name: 'Woodland Cabin', description: 'Autumn arrows on warm wood', pieces: 'classic', surface: 'wood', palette: 'autumn' },
+  { id: 'cabin', name: 'Woodland Cabin', description: 'Painted arrows on maple and walnut', pieces: 'painted', surface: 'wood', palette: 'autumn' },
   { id: 'winter', name: 'Winter Frost', description: 'Cool arrows on frosted glass', pieces: 'classic', surface: 'frost', palette: 'night' },
   { id: 'zen', name: 'Zen Stone', description: 'River tones on soft stone', pieces: 'classic', surface: 'stone', palette: 'river' },
   { id: 'neon', name: 'Neon', description: 'Glowing neon tubes on glass', pieces: 'neon', surface: 'neon', palette: 'neon' },
