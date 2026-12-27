@@ -1,17 +1,22 @@
 import { allCells, axisOf } from './cube.ts';
 import type { V3 } from './cube.ts';
 
+/** One raised sprig of leaves. The flat bed beneath it is a picture (see board.ts). */
 export interface LeafPlacement {
   cell: number;
   position: V3;
   normal: V3;
+  /** Which way the sprig points: out of its face, leaning over the cube's edges. */
+  up: V3;
   angle: number;
-  pitch: number;
-  width: number;
-  length: number;
+  size: number;
   height: number;
   shade: number;
 }
+
+export const LEAF_SHADES = 4;
+/** Sprigs on each cell. Bigger puzzles have smaller cells, so they need fewer. */
+export const sprigsPerCell = (N: number) => N <= 8 ? 4 : N <= 11 ? 3 : N <= 15 ? 2 : 1;
 
 /** Fixed seed and bounded density: foliage never affects procedural puzzles. */
 export function hedgeLayout(N: number): LeafPlacement[] {
@@ -21,30 +26,31 @@ export function hedgeLayout(N: number): LeafPlacement[] {
     return (seed >>> 0) / 4294967296;
   };
   const leaves: LeafPlacement[] = [];
-  // Two leaves per cell: enough to bend as caterpillars pass, few enough to stay calm.
-  const perCell = 2;
+  const perCell = sprigsPerCell(N), half = N / 2;
+  // Lean outward close to an edge, so the hedge has a soft, leafy outline.
+  const lean = (v: number) => {
+    const t = Math.max(0, Math.min(1, (Math.abs(v) - half + 0.7) / 0.7));
+    return Math.sign(v) * t * t * 0.9 + (random() - 0.5) * 0.45;
+  };
   allCells(N).forEach(({ p, n }, cell) => {
     const a = axisOf(n), b = (a + 1) % 3, c = (a + 2) % 3;
     const start = Math.floor(random() * 4);
     for (let k = 0; k < perCell; k++) {
-      const corner = (start + k) % 4;
-      const sx = corner & 1 ? 1 : -1, sy = corner & 2 ? 1 : -1;
-      const upper = k < 1;
-      // Keep raised foliage in the corners of each cell. The centerlines
-      // remain legible, including the thin Classic arrows.
-      const u = sx * (0.29 + random() * 0.10);
-      const v = sy * (0.29 + random() * 0.10);
+      const corner = (start + k * (perCell === 2 ? 3 : 1)) % 4;
+      const u = (corner & 1 ? 1 : -1) * (0.12 + random() * 0.3);
+      const v = (corner & 2 ? 1 : -1) * (0.12 + random() * 0.3);
       const position: V3 = [p[0] / 2, p[1] / 2, p[2] / 2];
       position[b] += u; position[c] += v;
-      position[a] += n[a] * (upper ? 0.03 + random() * 0.02 : 0.018);
+      position[a] += n[a] * (random() * 0.035);
+      const up: V3 = [n[0], n[1], n[2]];
+      up[b] = lean(position[b]); up[c] = lean(position[c]);
+      const length = Math.hypot(...up);
       leaves.push({
-        cell, position, normal: n,
-        angle: Math.atan2(v, u) + (random() - 0.5) * 1.1 + (upper ? 0 : Math.PI * 0.65),
-        pitch: upper ? 0.08 + random() * 0.14 : 0.03,
-        width: upper ? 0.22 + random() * 0.10 : 0.24 + random() * 0.10,
-        length: upper ? 0.42 + random() * 0.18 : 0.45 + random() * 0.13,
-        height: upper ? 0.22 + random() * 0.12 : 0.15,
-        shade: Math.floor(random() * 6),
+        cell, position, normal: n, up: [up[0] / length, up[1] / length, up[2] / length],
+        angle: random() * Math.PI * 2,
+        size: 0.27 + random() * 0.09,
+        height: 0.85 + random() * 0.4,
+        shade: Math.floor(random() * LEAF_SHADES),
       });
     }
   });

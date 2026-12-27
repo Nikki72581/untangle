@@ -2,22 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { allCells } from '../src/cube.ts';
 import { hedgeLayout, nearbyLeafCells, leafInfluence } from '../src/hedge-layout.ts';
-import { leafGeometry, Hedge } from '../src/hedge.ts';
+import { leafGeometry, sprigGeometry, Hedge } from '../src/hedge.ts';
 import { Vector3, Matrix4 } from 'three';
 
-test('foliage is deterministic, bounded, and keeps raised leaves off the grid center', () => {
+test('foliage is deterministic, bounded, and stays with its cell', () => {
   for (const N of [4, 9, 18, 24]) {
     const cells = allCells(N);
     const layout = hedgeLayout(N);
     assert.deepEqual(layout, hedgeLayout(N));
-    assert.ok(layout.length > cells.length);
-    assert.ok(layout.length <= 10400);
+    assert.ok(layout.length >= cells.length);
+    assert.ok(layout.length <= 3500);
     for (const leaf of layout) {
       const cell = cells[leaf.cell];
       for (let axis = 0; axis < 3; axis++) {
         const delta = leaf.position[axis] - cell.p[axis] / 2;
-        if (cell.n[axis] === 0) assert.ok(Math.abs(delta) >= 0.28 && Math.abs(delta) <= 0.40);
-        else assert.ok(delta * cell.n[axis] > 0);
+        if (cell.n[axis] === 0) assert.ok(Math.abs(delta) <= 0.5);
+        else assert.ok(delta * cell.n[axis] >= 0 && delta * cell.n[axis] < 0.05 && leaf.up[axis] * cell.n[axis] > 0.5);
       }
       assert.ok(nearbyLeafCells(N, leaf.position).includes(leaf.cell));
     }
@@ -56,4 +56,14 @@ test('moving pieces bend nearby foliage and reduced motion restores it', () => {
   hedge.mesh.getMatrixAt(0, reset);
   assert.deepEqual(reset.elements, original.elements);
   hedge.dispose();
+});
+
+test('sprigs are finite, stand up from the hedge, and get simpler on big puzzles', () => {
+  const [high, low] = ['high', 'low'].map(sprigGeometry);
+  for (const g of [high, low]) {
+    for (const key of ['position', 'normal', 'color']) assert.ok(g.getAttribute(key).array.every(Number.isFinite));
+    assert.ok(g.getAttribute('position').array.some((v, i) => i % 3 === 1 && v > 0.2));
+  }
+  const triangles = N => hedgeLayout(N).length * (N <= 11 ? high : low).index.count / 3;
+  for (let N = 3; N <= 24; N++) assert.ok(triangles(N) <= 215000, `${N}: ${triangles(N)}`);
 });

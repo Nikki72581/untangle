@@ -116,6 +116,10 @@ class Game {
   private clock = new THREE.Clock();
   private raycaster = new THREE.Raycaster();
   private ambient = new THREE.AmbientLight(0xfff8ee, 1.2);
+  private keyLight = new THREE.DirectionalLight(0xfff4e6, 1.85);
+  private lightDir = new THREE.Vector3();
+  private lookEye = new THREE.Vector3();
+  private lookUp = new THREE.Vector3();
 
   level!: Level;
   private views: ArrowView[] = [];
@@ -190,7 +194,7 @@ class Game {
     // Lights ride along with the camera, so whichever side of the cube you turn
     // towards is lit the same way (no permanently dark underside).
     this.scene.add(this.ambient, this.camera);
-    const key = new THREE.DirectionalLight(0xfff4e6, 1.85);
+    const key = this.keyLight;
     key.position.set(3, 5, 2); // above-right of the viewer
     const fill = new THREE.DirectionalLight(0xf0e6ff, 0.45);
     fill.position.set(-4, -1, 1);
@@ -241,7 +245,10 @@ class Game {
       b.setAttribute('aria-pressed', String(on));
     });
     document.documentElement.dataset.look = this.look.id;
-    this.ambient.intensity = dark ? 1.25 : 1.3;
+    // The garden gets less fill and more sun, so the leaves have depth.
+    const sunny = this.look.id === 'garden';
+    this.ambient.intensity = sunny ? (dark ? 0.85 : 1.05) : dark ? 1.25 : 1.3;
+    this.keyLight.intensity = sunny ? (dark ? 2.1 : 2.7) : 1.85;
     this.cube?.setLook(t, this.showGrid, this.look.surface);
     for (const v of this.views) v.setAppearance(dark);
     this.effects.configure(this.look.surface, t, this.showEffects);
@@ -1329,6 +1336,7 @@ class Game {
       this.foliagePoints.length = 0;
       if (environmental) for (const v of this.views) v.foliageProbes(this.foliagePoints);
       this.cube.updateFoliage(dt, this.foliagePoints, environmental);
+      this.cube.updateCover(this.views, this.lightDir.copy(this.keyLight.position).applyQuaternion(this.camera.quaternion).normalize());
     }
     this.root.position.y = environmental ? Math.sin(t * 1.1) * 0.06 : 0;
     if (animate) this.celebration.update(dt);
@@ -1358,6 +1366,12 @@ class Game {
     if (this.cube) {
       const up = this.camera.position.clone().normalize().y;
       (this.cube.shadow.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.smoothstep(up, 0.05, 0.45);
+    }
+    if (this.look.pieces === 'caterpillar') {
+      this.root.updateMatrixWorld();
+      const eye = this.root.worldToLocal(this.lookEye.copy(this.camera.position));
+      const up = this.lookUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
+      for (const v of this.views) v.lookAt(eye, up);
     }
     this.renderer.render(this.scene, this.camera);
     this.drawKeyRing();

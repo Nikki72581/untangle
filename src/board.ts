@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { Hedge } from './hedge';
+import { Hedge, HEDGE_TINT } from './hedge';
+import { Cover, shadeHedge } from './cover';
+import type { CoverPiece } from './cover';
 
 export type Theme = 'light' | 'dark';
 /** Cube surfaces. Each theme (src/themes.ts) picks one. */
@@ -13,7 +15,7 @@ const PALETTE = {
 };
 
 const SURFACES = {
-  // Garden is a soft, even moss: one mid green with low contrast so the caterpillars read first.
+  // Garden's painted moss only shows until the hedge picture has loaded.
   garden: { light: ['#628a4b', '#557c41', '#6b9354', '#86a96c'], dark: ['#32503a', '#2a4531', '#395a40', '#4b6d4e'], roughness: 0.96 },
   wood: { light: ['#e3c8a6', '#b88f65', '#cba67e', '#f5dfbe'], dark: ['#69503b', '#493829', '#93714e', '#b09372'], roughness: 0.82 },
   stone: { light: ['#d5d5cf', '#a2a59d', '#bcc0b6', '#f4f2e9'], dark: ['#535b5c', '#333e40', '#78817f', '#a0aaa5'], roughness: 0.94 },
@@ -148,6 +150,38 @@ function shadowTexture(color: string, strength: number) {
   return new THREE.CanvasTexture(c);
 }
 
+/** The hedge under the sprigs: a picture of dense boxwood that repeats every few
+ * cells. Until it has loaded (or if it can't), the painted moss stands in. */
+const HEDGE_CELLS = 3;
+let hedgeArt: { map: THREE.Texture; normalMap: THREE.Texture } | null = null;
+function hedgeBed(N: number, theme: Theme, cover: Cover) {
+  const plain = faceTexture(N, theme, false, 'garden');
+  const mat = new THREE.MeshStandardMaterial({ map: plain, roughness: 0.78, metalness: 0 });
+  shadeHedge(mat, cover.uniforms, false);
+  let gone = false;
+  mat.addEventListener('dispose', () => { gone = true; plain.dispose(); });
+  const apply = (art: NonNullable<typeof hedgeArt>) => {
+    if (gone) return;
+    for (const t of [art.map, art.normalMap]) t.repeat.setScalar(N / HEDGE_CELLS);
+    Object.assign(mat, art);
+    mat.color.set(mat.userData.tint);
+    mat.needsUpdate = true;
+  };
+  mat.userData.tint = '#ffffff';
+  if (hedgeArt) apply(hedgeArt);
+  else {
+    const loader = new THREE.TextureLoader();
+    // The app serves the game from a folder, so the address follows Vite's base.
+    Promise.all(['hedge', 'hedge-normal'].map(name => loader.loadAsync(`${import.meta.env.BASE_URL}art/garden/${name}.webp`))).then(([map, normalMap]) => {
+      map.colorSpace = THREE.SRGBColorSpace;
+      for (const t of [map, normalMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
+      hedgeArt = { map, normalMap };
+      apply(hedgeArt);
+    }, () => { /* offline before the art was ever fetched: the painted moss stays */ });
+  }
+  return mat;
+}
+
 /**
  * A soft, paper-coloured cube with a faint N×N cell grid on every face
  * (the grid can be switched off in Settings).
@@ -156,7 +190,7 @@ function shadowTexture(color: string, strength: number) {
  */
 export function buildCube(N: number, size: number, theme: Theme, grid: boolean, material: MaterialId = 'paper') {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0 });
-  const core = new THREE.Mesh(new RoundedBoxGeometry(N, N, N, 4, 0.18), mat);
+  const core = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>(new RoundedBoxGeometry(N, N, N, 4, 0.18), mat);
 
   const shadowMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(size * 1.75, size * 1.75), shadowMat);
@@ -165,6 +199,13 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
 
   const foliage = new THREE.Group();
   let hedge: Hedge | null = null;
+  let cover: Cover | null = null;
+  let bed: THREE.MeshStandardMaterial | null = null;
+  const disposeFoliage = () => {
+    hedge?.dispose(); cover?.dispose(); bed?.dispose();
+    hedge = null; cover = null; bed = null;
+    core.material = mat;
+  };
   let currentLook = '';
   const setLook = (t: Theme, showGrid: boolean, surface: MaterialId = material) => {
     const look = `${t}:${showGrid}:${surface}`;
@@ -172,13 +213,16 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
     currentLook = look;
     if (surface === 'garden') {
       if (!hedge) {
-        hedge = new Hedge(N, t);
+        cover = new Cover(N);
+        hedge = new Hedge(N, t, cover);
+        bed = hedgeBed(N, t, cover);
         foliage.add(hedge.mesh);
       } else hedge.setTheme(t);
-    } else if (hedge) {
-      hedge.dispose();
-      hedge = null;
-    }
+      bed!.userData.tint = HEDGE_TINT[t];
+      bed!.color.set(HEDGE_TINT[t]);
+      cover!.uniforms.uGrid.value = showGrid ? 0.6 : 0;
+    } else disposeFoliage();
+    core.material = bed ?? mat;
     mat.map?.dispose();
     mat.map = faceTexture(N, t, showGrid, surface);
     // Light paper skips tone mapping, which would grey it down to the colour of the page behind it.
@@ -188,12 +232,17 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
     mat.roughness = surface === 'paper' ? 0.72 : SURFACES[surface].roughness;
     mat.needsUpdate = true;
     shadowMat.map?.dispose();
-    shadowMat.map = shadowTexture(PALETTE[t].shadow, t === 'light' ? 0.5 : 0.75);
+    shadowMat.map = shadowTexture(surface === 'garden' && t === 'light' ? '40,62,18' : PALETTE[t].shadow, t === 'light' ? 0.5 : 0.75);
     shadowMat.needsUpdate = true;
   };
   setLook(theme, grid);
 
   const updateFoliage = (dt: number, points: readonly THREE.Vector3[], animate: boolean) => hedge?.update(dt, points, animate);
-  const disposeFoliage = () => { hedge?.dispose(); hedge = null; };
-  return { core, shadow, foliage, setLook, updateFoliage, disposeFoliage };
+  /** Shade the hedge under the pieces. `light` points from the cube toward the light. */
+  const updateCover = (pieces: readonly CoverPiece[], light: THREE.Vector3) => {
+    if (!cover) return;
+    cover.uniforms.uLight.value.copy(light);
+    cover.update(pieces);
+  };
+  return { core, shadow, foliage, setLook, updateFoliage, updateCover, disposeFoliage };
 }

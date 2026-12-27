@@ -19,7 +19,7 @@ export const PALETTES: Palette[] = [
   { id: 'autumn', name: 'Autumn Orchard', colors: ['#b88a7c', '#6b4038', '#e2a33f', '#b4452e', '#8fb8b5', '#d27a4a'] },
   { id: 'night', name: 'Northern Night', colors: ['#3e4d73', '#7486ad', '#2c6a62', '#d9be6c', '#a6436c', '#8cc0cc'] },
   // Bright, fruity tones that stand out against the deep green hedge.
-  { id: 'garden', name: 'Garden', colors: ['#f0c24f', '#e2774e', '#c98ad6', '#f2a2b4', '#7fc3e0', '#d6553f', '#f4e2a6'] },
+  { id: 'garden', name: 'Garden', colors: ['#f7c02c', '#f0603c', '#b98be3', '#3b9ade', '#33c59b', '#d93a5c', '#f79ab8'] },
   // Saturated sweets that read clearly on pastel icing.
   { id: 'candy', name: 'Candy', colors: ['#e2496f', '#3aa6d0', '#f29a2e', '#7d5cc6', '#2fa27a', '#f06b4f', '#d94fa6'] },
   { id: 'lavender', name: 'Lavender Fields', colors: ['#6f79a8', '#6b7a3f', '#7fb2c4', '#a888cf', '#e2735f', '#c99ab8'] },

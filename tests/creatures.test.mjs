@@ -1,20 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { creatureRadius, creatureThickness, skinTone, faceGeometry, animatedFaceGeometry, FACE_TARGETS, faceWeights, caterpillarHeadGeometry, candyStripe, hasFace } from '../src/creatures.ts';
+import { PIECE_SCALE } from '../src/piece-motion.ts';
+import { creatureRadius, creatureThickness, skinTone, faceGeometry, animatedFaceGeometry, FACE_TARGETS, faceWeights, caterpillarHeadGeometry, candyStripe, hasFace, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE } from '../src/creatures.ts';
 
 test('sculpted profiles are dimensional, tapered, and inside the cell', () => {
   assert.equal(creatureThickness('classic'), 0.2);
   assert.equal(creatureRadius('classic', 0.5, 3), 0.16);
-  // Caterpillars are flattened so edge blockers read clearly, but still dimensional.
+  // Caterpillars are pressed a little into the leaves, but still dimensional.
   assert.ok(creatureThickness('caterpillar') >= 0.5 && creatureThickness('caterpillar') < 0.8);
-  assert.ok(creatureRadius('caterpillar', 0) < creatureRadius('caterpillar', 1.5));
+  assert.ok(creatureRadius('caterpillar', 0) < creatureRadius('caterpillar', BEAD * 5));
   for (const style of ['caterpillar', 'candy']) {
     for (let s = 0; s <= 3; s += 0.01) {
       const r = creatureRadius(style, s);
-      assert.ok(Number.isFinite(r) && r > 0 && r < 0.25);
+      assert.ok(Number.isFinite(r) && r > 0 && r < 0.28);
     }
   }
-  assert.ok(creatureRadius('caterpillar', 0.84) > creatureRadius('caterpillar', 1.05));
+  assert.ok(creatureRadius('caterpillar', BEAD * 4) > creatureRadius('caterpillar', BEAD * 4.5));
+  // A head and a body in neighbouring cells don't touch.
+  assert.ok((HEAD_RADIUS + creatureRadius('caterpillar', BEAD * 4)) * PIECE_SCALE * CATERPILLAR_SCALE < 0.40);
+  // Visual footprint shrinks without changing the shared movement scale or other themes.
+  assert.ok(CATERPILLAR_SCALE >= 0.72 && CATERPILLAR_SCALE <= 0.80);
+  assert.ok(2 * HEAD_RADIUS * PIECE_SCALE * CATERPILLAR_SCALE < 0.46);
+  assert.ok(2 * creatureRadius('caterpillar', BEAD * 4) * PIECE_SCALE * CATERPILLAR_SCALE < 0.32);
+  assert.ok(BEAD >= 0.24 && BEAD <= 0.30);
   // Candy is a round rope that still fits within the cell.
   assert.ok(creatureThickness('candy') > 0.6 && creatureThickness('candy') <= 1);
   assert.ok(skinTone(1)[0] > skinTone(-1)[0]);
@@ -31,8 +39,10 @@ test('shared expression geometries have finite positions, normals and vertex col
     }
   };
   validate(caterpillarHeadGeometry);
+  caterpillarHeadGeometry.computeBoundingBox();
+  assert.ok(caterpillarHeadGeometry.boundingBox.max.y < 1.46, 'compact feelers');
   for (const style of ['caterpillar']) {
-    for (const expression of ['calm', 'blink', 'worried', 'happy', 'curious', 'sleepy']) {
+    for (const expression of ['calm', ...FACE_TARGETS.slice(0, -4)]) {
       const geometry = faceGeometry(style, expression);
       validate(geometry);
       assert.equal(geometry, faceGeometry(style, expression));
@@ -62,17 +72,17 @@ test('shared morph targets match the base topology and really move the face', ()
 
 test('idle animation has staggered gaze, gentle moods, and natural blinks', () => {
   const seen = new Set();
-  for (let t = 0; t < 20; t += 0.01) {
+  for (let t = 0; t < 600; t += 0.02) {
     const w = faceWeights(t, 5, 'idle', true);
     for (const key of FACE_TARGETS) {
       assert.ok(Number.isFinite(w[key]) && w[key] >= 0 && w[key] <= 1);
       if (w[key] > 0.2) seen.add(key);
     }
-    assert.ok(w.happy + w.worried + w.curious + w.sleepy + w.blink <= 1.00001);
+    assert.ok(FACE_TARGETS.slice(0, -4).reduce((sum, key) => sum + w[key], 0) <= 1.00001);
     assert.equal(w.left * w.right, 0);
     assert.equal(w.up * w.down, 0);
   }
-  for (const key of ['happy', 'curious', 'sleepy', 'blink', 'left', 'right', 'up', 'down']) assert.ok(seen.has(key), key);
+  for (const key of FACE_TARGETS.filter(k => k !== 'worried')) assert.ok(seen.has(key), key);
   assert.notDeepEqual(faceWeights(3.1, 1, 'idle', true), faceWeights(3.1, 2, 'idle', true));
 });
 
@@ -98,4 +108,18 @@ test('candy stripes are bounded, spiral, and show both colours', () => {
   assert.notEqual(candyStripe(0.05, 0, 20), candyStripe(0.05, 5, 20));
   assert.ok(hasFace('caterpillar'));
   assert.ok(!hasFace('candy') && !hasFace('classic'));
+});
+
+test('moods come at random: a crowd is mixed, mostly mid-expression or calm, and never in step', () => {
+  const moods = FACE_TARGETS.slice(0, -4).filter(k => k !== 'blink');
+  const feeling = (t, id) => { const w = faceWeights(t, id, 'idle', true); return moods.find(k => w[k] > 0.5) ?? 'calm'; };
+  let calm = 0, total = 0;
+  for (let t = 3; t < 200; t += 7) {
+    const crowd = Array.from({ length: 40 }, (_, id) => feeling(t, id));
+    assert.ok(new Set(crowd).size >= 5, crowd.join());
+    calm += crowd.filter(m => m === 'calm').length; total += crowd.length;
+  }
+  assert.ok(calm / total > 0.4 && calm / total < 0.85, String(calm / total));
+  const one = new Set(Array.from({ length: 60 }, (_, i) => feeling(i * 4.6 + 2, 3)));
+  assert.ok(one.size >= 6);
 });
