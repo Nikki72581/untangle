@@ -10,10 +10,10 @@ export type Theme = 'light' | 'dark';
 /** Cube surfaces. Each theme (src/themes.ts) picks one. */
 export type MaterialId = 'paper' | 'garden' | 'wood' | 'stone' | 'frost' | 'icing' | 'neon';
 
-// Notebook paper: the sheet, its ruled lines, the margin, and the pencil grid across the rules.
+// Warm paper by day, deep teal by night, with a light grid and a dot in each cell.
 const PALETTE = {
-  light: { face: '#f7ecdc', line: '#8fb0d6', margin: '#e58478', dot: '#b9ac9b', shadow: '78,52,26' },
-  dark: { face: '#58585c', line: '#7ba0d6', margin: '#ea7c70', dot: '#98989e', shadow: '0,0,0' },
+  light: { face: '#f0f3ed', line: '#b3c3bd', dot: '#a6b8b1', shadow: '78,52,26' },
+  dark: { face: '#36525a', line: '#5f7d85', dot: '#7796a0', shadow: '0,0,0' },
 };
 
 const SURFACES = {
@@ -50,41 +50,20 @@ function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, i
   g.globalAlpha = 1;
 }
 
-/** A school notebook's page: blue rules on the cell borders (and between them while cells are large)
- * and a red margin. The grid setting adds light pencil lines the other way, making it squared paper. */
-function ruledPaper(c: HTMLCanvasElement, g: CanvasRenderingContext2D, N: number, cell: number, theme: Theme, grid: boolean) {
-  const p = PALETTE[theme], size = c.width;
-  const line = (color: string, width: number, alpha: number, x0: number, y0: number, x1: number, y1: number) => {
-    g.strokeStyle = color; g.lineWidth = width; g.globalAlpha = alpha;
-    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
-  };
-  const width = Math.max(1.5, cell / 30);
-  for (let i = 1; i < N * 2; i++) {
-    const whole = i % 2 === 0;
-    if (!whole && N > 8) continue;
-    line(p.line, width, whole ? 0.9 : grid ? 0.4 : 0.9, 0, i * cell / 2, size, i * cell / 2);
-  }
-  if (grid) for (let i = 1; i < N; i++) line(p.dot, width * 0.8, 0.7, i * cell, 0, i * cell, size);
-  line(p.margin, width * 1.3, 0.95, size * 0.052, 0, size * 0.052, size);
-  g.globalAlpha = 1;
-  return c;
-}
-
 function faceTexture(N: number, theme: Theme, grid: boolean, material: Exclude<MaterialId, 'icing' | 'wood' | 'frost' | 'stone'>) {
   const p = PALETTE[theme];
-  const cell = Math.max(24, Math.min(64, Math.floor(2048 / N)));
+  const cell = Math.max(24, Math.min(material === 'paper' ? 96 : 64, Math.floor(2048 / N)));
   const c = document.createElement('canvas');
   c.width = c.height = cell * N;
   const g = c.getContext('2d')!;
   g.fillStyle = p.face;
   g.fillRect(0, 0, c.width, c.height);
-  if (material === 'paper') return finish(ruledPaper(c, g, N, cell, theme, grid));
-  paintSurface(g, c.width, theme, material, N);
+  if (material !== 'paper') paintSurface(g, c.width, theme, material, N);
   if (!grid) return finish(c);
-  const neon = material === 'neon';
-  g.strokeStyle = neon ? (theme === 'light' ? 'rgba(90,70,150,.16)' : 'rgba(150,130,255,.16)')
+  const neon = material === 'neon', paper = material === 'paper';
+  g.strokeStyle = paper ? p.line : neon ? (theme === 'light' ? 'rgba(90,70,150,.16)' : 'rgba(150,130,255,.16)')
     : theme === 'light' ? 'rgba(35,40,31,.20)' : 'rgba(245,245,230,.22)';
-  g.lineWidth = 2;
+  g.lineWidth = paper ? Math.max(1.5, cell / 44) : 2;
   for (let i = 1; i < N; i++) {
     g.beginPath();
     g.moveTo(i * cell, 4);
@@ -93,12 +72,12 @@ function faceTexture(N: number, theme: Theme, grid: boolean, material: Exclude<M
     g.lineTo(c.width - 4, i * cell);
     g.stroke();
   }
-  g.fillStyle = neon ? (theme === 'light' ? 'rgba(90,70,150,.16)' : 'rgba(150,130,255,.2)')
+  g.fillStyle = paper ? p.dot : neon ? (theme === 'light' ? 'rgba(90,70,150,.16)' : 'rgba(150,130,255,.2)')
     : theme === 'light' ? 'rgba(35,40,31,.18)' : 'rgba(245,245,230,.25)';
   for (let i = 0; i < N; i++) {
     for (let j = 0; j < N; j++) {
       g.beginPath();
-      g.arc((i + 0.5) * cell, (j + 0.5) * cell, cell / 20, 0, Math.PI * 2);
+      g.arc((i + 0.5) * cell, (j + 0.5) * cell, cell / (paper ? 26 : 20), 0, Math.PI * 2);
       g.fill();
     }
   }
@@ -130,16 +109,15 @@ function shadowTexture(color: string, strength: number) {
   return new THREE.CanvasTexture(c);
 }
 
-/** A crisper cube, folded like card, with each face's page laid flat so its rules run to the edge.
- * `vary` turns the picture over differently on each face, so one board looks like six. */
-function foldedCard(N: number, vary = false) {
-  const g: THREE.BufferGeometry = new RoundedBoxGeometry(N, N, N, 4, vary ? 0.13 : 0.09), p = g.getAttribute('position'), uv = g.getAttribute('uv') as THREE.BufferAttribute;
+/** A crisper cube, with the board's picture laid flat on each face and turned over differently, so one board looks like six. */
+function woodBlock(N: number) {
+  const g: THREE.BufferGeometry = new RoundedBoxGeometry(N, N, N, 4, 0.13), p = g.getAttribute('position'), uv = g.getAttribute('uv') as THREE.BufferAttribute;
   const across: ((x: number, y: number, z: number) => [number, number])[] = [
     (_, y, z) => [-z, y], (_, y, z) => [z, y], (x, _, z) => [x, -z], (x, _, z) => [x, z], (x, y) => [x, y], (x, y) => [-x, y],
   ];
   for (const { start, count, materialIndex } of g.groups) for (let i = start; i < start + count; i++) {
     const [u, v] = across[materialIndex!](p.getX(i), p.getY(i), p.getZ(i));
-    const flip = vary ? materialIndex! : 0;
+    const flip = materialIndex!;
     uv.setXY(i, (flip & 1 ? -u : u) / N + 0.5, (flip & 2 ? -v : v) / N + 0.5);
   }
   return g;
@@ -276,9 +254,9 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
       if (!sheet || sheetOf !== 'paper') {
         disposeFoliage();
         cover = new Cover(N, SHEET_STROKES, 40);
-        sheet = sheetSurface(cover, sheetDepth, 'classic/paper', 3, 0.95);
+        sheet = sheetSurface(cover, sheetDepth, 'classic/paper', 2.2, 0.95);
+        sheet.normalScale.setScalar(0.55);
         sheetOf = 'paper';
-        core.geometry = foldedCard(N);
       }
       sheet.map?.dispose();
       sheet.map = sheet.emissiveMap = faceTexture(N, t, showGrid, 'paper');
@@ -312,7 +290,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
         sheet.envMap = shopLight();
         sheet.envMapIntensity = 0.22;
         sheetOf = 'wood';
-        core.geometry = foldedCard(N, true);
+        core.geometry = woodBlock(N);
       }
       // Honey maple by day, walnut by night.
       if (t === 'light') dress(sheet, 'cabin/maple', 1, '#e3b172');
