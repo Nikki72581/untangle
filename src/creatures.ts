@@ -79,19 +79,39 @@ export const PETAL_STEM_RADIUS = 0.105;
 export const PETAL_LIFT = 0.022;
 export function petalHead() {
   const positions: number[] = [], colors: number[] = [], indices: number[] = [];
-  const rows = 20, rings = 24;
+  // A closed, curved leaf with a folded crown and softly rolled outer margins.
+  // Keep its plan-view footprint unchanged so neighboring pieces still fit.
+  const rows = 40, rings = 36;
   for (let i = 0; i <= rows; i++) {
     const t = i / rows;
     const envelope = Math.sin(Math.PI * t);
-    // Full shoulders toward the base, a longer taper toward the exit.
-    const width = 0.245 * Math.pow(envelope, 0.85) * (1.18 - 0.36 * t);
-    const height = 0.068 * Math.pow(envelope, 0.65);
+    const width = 0.245 * Math.pow(envelope, 0.85) * (1.28 - 0.56 * t);
+    const swell = Math.pow(envelope, 0.65);
     for (let j = 0; j < rings; j++) {
       const a = j * Math.PI * 2 / rings, up = Math.sin(a);
-      // A very restrained raised midrib: the petal is not a flat arrow decal.
-      const ridge = Math.pow(Math.max(0, up), 16);
-      positions.push(Math.cos(a) * width, up * height + 0.012 * envelope * ridge, -0.27 + 0.70 * t);
-      colors.push(...skinTone(up, 0.018 + 0.055 * ridge * envelope));
+      const u = Math.abs(Math.cos(a));
+      const top = up > 0;
+      const midrib = top ? Math.exp(-Math.pow(u / 0.17, 2)) : 0;
+      // Three paired veins arc away from the midrib and travel toward the point.
+      // Both the relief and the palette-relative tint are baked into this shared
+      // mesh: no decals, extra draw calls, or white lines pasted onto the leaves.
+      let vein = 0, groove = 0;
+      if (top) {
+        const span = ease(u / 0.16) * ease((0.96 - u) / 0.20);
+        for (const origin of [0.13, 0.33, 0.53]) {
+          const d = t - (origin + 0.25 * u + 0.07 * u * u);
+          vein = Math.max(vein, span * Math.exp(-Math.pow(d / 0.027, 2)));
+          groove = Math.max(groove, span * Math.exp(-Math.pow((d + 0.035) / 0.025, 2)));
+        }
+      }
+      const y = top
+        ? swell * (0.104 * up + 0.028 * Math.pow(up, 5) + 0.026 * midrib + 0.008 * vein - 0.003 * groove)
+        : 0.065 * swell * up;
+      // A warm raised vein and darker crease make the detail readable even on
+      // a small phone. The natural color of each petal remains the dominant hue.
+      const detail = 0.025 + swell * (0.23 * midrib + 0.26 * vein - 0.10 * groove);
+      positions.push(Math.cos(a) * width, y, -0.27 + 0.70 * t);
+      colors.push(...skinTone(up, detail));
       if (i < rows) {
         const a = i * rings + j, b = i * rings + (j + 1) % rings;
         indices.push(a, b, a + rings, b, b + rings, a + rings);

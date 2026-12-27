@@ -149,3 +149,26 @@ test('botanical stem and sculpted petal are slim, directional and faceless', asy
     if (p.getZ(i) > 0.42) assert.ok(Math.abs(p.getX(i)) < 0.01, 'sharp directional tip');
   }
 });
+
+test('botanical petals have a deep folded crown and three pairs of relief veins', async () => {
+  const { petalHead } = await import('../src/creatures.ts');
+  const g = petalHead();
+  g.computeBoundingBox();
+  assert.ok(g.boundingBox.max.y > 0.14, 'raised, sculpted crown');
+  assert.ok(g.boundingBox.max.y < 0.18, 'does not become a bulky head');
+  const p = g.getAttribute('position'), c = g.getAttribute('color');
+  const rings = 36;
+  const at = (row, ring) => row * rings + ring;
+  assert.ok(p.getY(at(20, 9)) - p.getY(at(20, 6)) > 0.04, 'central fold stands proud of the lobes');
+  assert.ok(c.getX(at(20, 9)) - c.getX(at(20, 7)) > 0.14, 'visible midrib tint');
+  // Sample both wings at the three vein intersections. Normalizing out the
+  // longitudinal swell tests actual embossed relief, not the broad leaf shape.
+  const relief = (row, ring) => p.getY(at(row, ring)) / Math.pow(Math.sin(Math.PI * row / 40), 0.65);
+  for (const ring of [5, 13]) {
+    for (const row of [13, 21, 29]) {
+      assert.ok(c.getX(at(row, ring)) - c.getX(at(row - 2, ring)) > 0.14, 'vein contrasts with adjacent tissue');
+      assert.ok(relief(row, ring) - relief(row - 2, ring) > 0.005, 'vein is raised, not just painted');
+    }
+  }
+  g.dispose();
+});
