@@ -137,26 +137,52 @@ float hedgeCover(vec3 f) {
   return texture2D(uCover, (vec2(mod(f.x, 3.), floor(f.x / 3.)) + uv) / vec2(3., 2.)).r;
 }`;
 
+/** What else is drawn on a sheet: nothing, the grid pressed in as grooves, or a block of ice with the grid etched on it. */
+export type SheetFinish = 'plain' | 'grooves' | 'ice';
+export interface IceUniforms {
+  [name: string]: THREE.IUniform;
+  uFrost: { value: THREE.Texture | null };
+  uInside: { value: THREE.Texture | null };
+  uDeep: { value: THREE.Color };
+  uCloud: { value: THREE.Color };
+  uRime: { value: THREE.Color };
+  /** 1 once the pictures have loaded. */
+  uReady: { value: number };
+}
+
+/** Ice: a cloudy inside that shifts as you turn it, as if it were below the surface, under white frost. */
+const ICE = `
+      vec3 gaze = hedgeFace(vHedgeRoot, normalize(vHedge - vIceEye) * uN);
+      float into = max(.35, abs(dot(normalize(vHedge - vIceEye), step(vec3(max(abs(vHedgeRoot.x), max(abs(vHedgeRoot.y), abs(vHedgeRoot.z)))), abs(vHedgeRoot)))));
+      vec2 below = (gaze.yz - .5) / into;
+      // Slopes taken along the block, not the picture, which jumps where two faces meet.
+      vec2 along = hedgeFace(vHedgeRoot, dFdx(vHedge)).yz - .5, down = hedgeFace(vHedgeRoot, dFdy(vHedge)).yz - .5;
+      float cloud = mix(textureGrad(uInside, spot.yz + below * .035, along, down).r, textureGrad(uInside, spot.zy * .7 + .13 + below * .13, along, down).r, .45);
+      float frost = textureGrad(uFrost, clamp(spot.yz, .002, .998), along, down).r;
+      cloud = mix(.36, cloud, uReady); frost *= uReady;
+      diffuseColor.rgb = mix(uDeep, uCloud, smoothstep(.12, .68, cloud));`;
+
 /** The same shadows on a flat sheet of paper or icing: thinner, closer and with crisper edges.
- * With `grooves`, the grid is pressed into the surface instead of drawn on it. */
-export function shadeSheet(material: THREE.Material, uniforms: Cover['uniforms'], depth: { value: number }, grooves = false) {
+ */
+export function shadeSheet(material: THREE.Material, uniforms: Cover['uniforms'], depth: { value: number }, finish: SheetFinish = 'plain', ice?: IceUniforms) {
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniforms, { uDepth: depth });
+    Object.assign(shader.uniforms, uniforms, { uDepth: depth }, ice);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${LOOKUP}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHedge = vHedgeRoot = transformed;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       uniform vec3 uLight;
       uniform float uDepth;
       uniform float uGrid;
+      ${finish === 'ice' ? 'uniform sampler2D uFrost, uInside;\nuniform vec3 uDeep, uCloud, uRime;\nuniform float uReady;\nvarying vec3 vIceEye;' : ''}
       ${LOOKUP}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      vec3 spot = hedgeFace(vHedgeRoot, vHedge);
+      vec3 spot = hedgeFace(vHedgeRoot, vHedge);${finish === 'ice' ? ICE : ''}
       vec2 sun = hedgeFace(vHedgeRoot, uLight * uN).yz - .5;
       float under = hedgeCover(spot);
       float near = hedgeCover(vec3(spot.x, spot.yz + sun * .09 / uN));
       float far_ = hedgeCover(vec3(spot.x, spot.yz + sun * .19 / uN));
       diffuseColor.rgb *= 1. - uDepth * max(.5 * under, .65 * near + .35 * far_);
-      ${grooves ? `if (uGrid > 0.) {
+      ${finish === 'grooves' ? `if (uGrid > 0.) {
         // Each groove has a shaded wall and, on the side facing the sun, a bright one.
         vec2 q = fract(spot.yz * uN + .5) - .5;
         vec2 inside = step(vec2(.5), spot.yz * uN) * step(spot.yz * uN, vec2(uN - .5));
@@ -165,9 +191,22 @@ export function shadeSheet(material: THREE.Material, uniforms: Cover['uniforms']
         vec2 lit = (1. - smoothstep(vec2(.0), vec2(.016) + soft, abs(q + sign(sun) * .028))) * inside;
         diffuseColor.rgb *= 1. - uGrid * max(cut.x, cut.y);
         diffuseColor.rgb *= 1. + .3 * uGrid * max(lit.x, lit.y);
-      }` : ''}`);
+      }` : ''}
+      ${finish === 'ice' ? `// Fine white lines, etched.
+      vec2 q = fract(spot.yz * uN + .5) - .5;
+      vec2 inside = step(vec2(.5), spot.yz * uN) * step(spot.yz * uN, vec2(uN - .5));
+      vec2 soft = min(fwidth(spot.yz * uN), vec2(.03));
+      vec2 etch = (1. - smoothstep(vec2(.002), vec2(.007) + soft, abs(q))) * inside;
+      frost = max(frost, uGrid * max(etch.x, etch.y));
+      diffuseColor.rgb = mix(diffuseColor.rgb, uRime, frost);` : ''}`);
+    if (finish === 'ice') {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIceEye;')
+        .replace('vHedge = vHedgeRoot = transformed;', 'vHedge = vHedgeRoot = transformed;\nvIceEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz;');
+      // Frost catches light from everywhere, so it stays white on the shaded sides.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uRime * frost * .2;');
+    }
   };
-  material.customProgramCacheKey = () => grooves ? 'sheet-grooves' : 'sheet';
+  material.customProgramCacheKey = () => 'sheet-' + finish;
 }
 
 /** Shade a hedge material under and beside the pieces, and trim the grid into it. */

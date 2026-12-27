@@ -4,7 +4,7 @@ import { Hedge, HEDGE_TINT } from './hedge';
 import { shopLight } from './gloss';
 import { buildPearls } from './pearls';
 import { Cover, ROPE_STROKES, SHEET_STROKES, shadeHedge, shadeSheet } from './cover';
-import type { CoverPiece } from './cover';
+import type { CoverPiece, IceUniforms, SheetFinish } from './cover';
 
 export type Theme = 'light' | 'dark';
 /** Cube surfaces. Each theme (src/themes.ts) picks one. */
@@ -20,13 +20,12 @@ const SURFACES = {
   // Garden's painted moss only shows until the hedge picture has loaded.
   garden: { light: ['#628a4b', '#557c41', '#6b9354', '#86a96c'], dark: ['#32503a', '#2a4531', '#395a40', '#4b6d4e'], roughness: 0.96 },
   stone: { light: ['#d5d5cf', '#a2a59d', '#bcc0b6', '#f4f2e9'], dark: ['#535b5c', '#333e40', '#78817f', '#a0aaa5'], roughness: 0.94 },
-  frost: { light: ['#d7e9e8', '#a7c8cf', '#c3dfe0', '#f6ffff'], dark: ['#435c65', '#2d424c', '#69878e', '#a8c7c7'], roughness: 0.48 },
   // Neon: smoked glass. Near-black indigo in the dark so the tubes' light pools read; pale lilac glass in light mode.
   neon: { light: ['#e9e6f1', '#d6d0e4', '#e1dcec', '#f8f6fc'], dark: ['#15122a', '#0c0a19', '#1c1836', '#2b2552'], roughness: 0.42 },
 };
 // Procedural, opaque surface textures. Garden also adds a separate leaf mesh.
 // A fixed seed makes changing settings or themes visually consistent.
-function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, id: Exclude<MaterialId, 'paper' | 'icing' | 'wood'>, N: number) {
+function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, id: Exclude<MaterialId, 'paper' | 'icing' | 'wood' | 'frost'>, N: number) {
   const [base, shade, mid, light] = SURFACES[id][theme];
   let seed = 0x9e3779b9;
   const rand = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
@@ -49,16 +48,10 @@ function paintSurface(g: CanvasRenderingContext2D, size: number, theme: Theme, i
     sheen.addColorStop(0, light); sheen.addColorStop(.5, base); sheen.addColorStop(1, shade);
     g.globalAlpha = theme === 'dark' ? .55 : .5; g.fillStyle = sheen; g.fillRect(0, 0, size, size);
   } else {
-    const count = id === 'stone' ? 850 : 420;
-    for (let i = 0; i < count; i++) {
-      const x = rand() * size, y = rand() * size, r = size * (0.001 + rand() * (id === 'stone' ? .013 : .025));
-      g.fillStyle = [shade, mid, light][Math.floor(rand() * 3)]; g.globalAlpha = id === 'stone' ? .17 : .09;
+    for (let i = 0; i < 850; i++) {
+      const x = rand() * size, y = rand() * size, r = size * (0.001 + rand() * .013);
+      g.fillStyle = [shade, mid, light][Math.floor(rand() * 3)]; g.globalAlpha = .17;
       g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-    }
-    if (id === 'frost') {
-      const glow = g.createLinearGradient(0, 0, size, size);
-      glow.addColorStop(0, light); glow.addColorStop(.55, base); glow.addColorStop(1, shade);
-      g.globalAlpha = .35; g.fillStyle = glow; g.fillRect(0, 0, size, size);
     }
   }
   g.globalAlpha = 1;
@@ -84,7 +77,7 @@ function ruledPaper(c: HTMLCanvasElement, g: CanvasRenderingContext2D, N: number
   return c;
 }
 
-function faceTexture(N: number, theme: Theme, grid: boolean, material: Exclude<MaterialId, 'icing' | 'wood'>) {
+function faceTexture(N: number, theme: Theme, grid: boolean, material: Exclude<MaterialId, 'icing' | 'wood' | 'frost'>) {
   const p = PALETTE[theme];
   const cell = Math.max(24, Math.min(64, Math.floor(2048 / N)));
   const c = document.createElement('canvas');
@@ -125,6 +118,9 @@ function finish(c: HTMLCanvasElement) {
   tex.anisotropy = 4;
   return tex;
 }
+
+/** The shadow below the cube takes on the color of the light theme's background. */
+const FLOOR_SHADOW: Partial<Record<MaterialId, string>> = { garden: '40,62,18', frost: '24,58,84' };
 
 /** Dark under the cube and gone well before the edge of the screen. `color` is "r,g,b". */
 function shadowTexture(color: string, strength: number) {
@@ -174,10 +170,10 @@ function loadArt(name: string, times: number, color = false) {
   return art;
 }
 
-/** A cube of paper, icing or wood: soft shadows under the arrows, over a surface with real relief. */
-function sheetSurface(cover: Cover, depth: { value: number }, relief: string, times: number, roughness: number, grooves = false) {
+/** A cube of paper, icing, wood or ice: soft shadows under the arrows, over a surface with real relief. */
+function sheetSurface(cover: Cover, depth: { value: number }, relief: string, times: number, roughness: number, finish: SheetFinish = 'plain', ice?: IceUniforms) {
   const mat = new THREE.MeshStandardMaterial({ roughness, metalness: 0 });
-  shadeSheet(mat, cover.uniforms, depth, grooves);
+  shadeSheet(mat, cover.uniforms, depth, finish, ice);
   mat.addEventListener('dispose', () => { mat.userData.gone = true; if (mat.map instanceof THREE.CanvasTexture) mat.map.dispose(); });
   loadArt(relief, times).then(t => {
     if (mat.userData.gone) return;
@@ -242,6 +238,10 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
   let sheetOf: MaterialId | null = null;
   let pearls: ReturnType<typeof buildPearls> | null = null;
   const sheetDepth = { value: 0.4 };
+  const ice: IceUniforms = {
+    uFrost: { value: null }, uInside: { value: null }, uReady: { value: 0 },
+    uDeep: { value: new THREE.Color() }, uCloud: { value: new THREE.Color() }, uRime: { value: new THREE.Color() },
+  };
   const box = core.geometry;
   const disposeFoliage = () => {
     hedge?.dispose(); cover?.dispose(); bed?.dispose(); sheet?.dispose();
@@ -285,7 +285,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
       if (!sheet || sheetOf !== 'icing') {
         disposeFoliage();
         cover = new Cover(N, ROPE_STROKES, 40);
-        sheet = sheetSurface(cover, sheetDepth, 'candy/fondant', 1.4, 0.55, true);
+        sheet = sheetSurface(cover, sheetDepth, 'candy/fondant', 1.4, 0.55, 'grooves');
         sheet.envMap = shopLight();
         sheet.envMapIntensity = 0.3;
         sheetOf = 'icing';
@@ -302,7 +302,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
       if (!sheet || sheetOf !== 'wood') {
         disposeFoliage();
         cover = new Cover(N, SHEET_STROKES, 40);
-        sheet = sheetSurface(cover, sheetDepth, 'cabin/grain', 1.6, 0.6, true);
+        sheet = sheetSurface(cover, sheetDepth, 'cabin/grain', 1.6, 0.6, 'grooves');
         sheet.envMap = shopLight();
         sheet.envMapIntensity = 0.22;
         sheetOf = 'wood';
@@ -323,16 +323,36 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
       sheetDepth.value = t === 'light' ? 0.55 : 0.72;
       cover!.uniforms.uGrid.value = showGrid ? 0.55 : 0;
       board.needsUpdate = true;
+    } else if (surface === 'frost') {
+      if (!sheet || sheetOf !== 'frost') {
+        disposeFoliage();
+        cover = new Cover(N, SHEET_STROKES, 40);
+        sheet = sheetSurface(cover, sheetDepth, 'winter/ice', 3, 0.3, 'ice', ice);
+        sheet.envMap = shopLight();
+        sheetOf = 'frost';
+        Promise.all([loadArt('winter/frost', 1), loadArt('winter/inside', 1)]).then(([frost, inside]) => {
+          ice.uFrost.value = frost; ice.uInside.value = inside; ice.uReady.value = 1;
+        }, () => { /* clear ice, without the frost */ });
+      }
+      const day = t === 'light';
+      ice.uDeep.value.set(day ? '#84b0d2' : '#1b3a5a');
+      ice.uCloud.value.set(day ? '#cce3f6' : '#4d7596');
+      ice.uRime.value.set(day ? '#ffffff' : '#dceefb');
+      sheet.envMapIntensity = day ? 0.4 : 0.32;
+      sheet.toneMapped = false;
+      sheetDepth.value = day ? 0.5 : 0.62;
+      cover!.uniforms.uGrid.value = showGrid ? 0.38 : 0;
+      sheet.needsUpdate = true;
     } else disposeFoliage();
     core.material = bed ?? sheet ?? mat;
-    if (surface !== 'paper' && surface !== 'icing' && surface !== 'wood') {
+    if (surface !== 'paper' && surface !== 'icing' && surface !== 'wood' && surface !== 'frost') {
       mat.map?.dispose();
       mat.map = faceTexture(N, t, showGrid, surface);
       mat.roughness = SURFACES[surface].roughness;
       mat.needsUpdate = true;
     }
     shadowMat.map?.dispose();
-    shadowMat.map = shadowTexture(surface === 'garden' && t === 'light' ? '40,62,18' : PALETTE[t].shadow, t === 'light' ? 0.5 : 0.75);
+    shadowMat.map = shadowTexture(t === 'light' && FLOOR_SHADOW[surface] || PALETTE[t].shadow, t === 'light' ? 0.5 : 0.75);
     shadowMat.needsUpdate = true;
   };
   setLook(theme, grid);
