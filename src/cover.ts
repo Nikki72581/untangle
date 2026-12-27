@@ -1,8 +1,19 @@
 import * as THREE from 'three';
 
 /** A stretch of a piece's body lying on one face: x and y run 0..N across it. */
-export interface CoverPath { face: number; points: [number, number][] }
+export interface CoverPath {
+  face: number;
+  points: [number, number][];
+  /** Cut-out arrows only: radius of the round tail at the first point, and which way the head points at the last. */
+  tail?: number;
+  tip?: [number, number];
+}
 export interface CoverPiece { id: number; state: string; coverPaths(N: number): CoverPath[] }
+
+/** Just wider than a caterpillar's body, plus a soft shadow. */
+const HEDGE_STROKES: [number, number][] = [[0.64, 0.22], [0.50, 0.3], [0.38, 0.45], [0.28, 0.7]];
+/** Felt cut-outs: the strip itself with a narrow soft edge. */
+export const SHEET_STROKES: [number, number][] = [[0.42, 0.3], [0.35, 0.45], [0.28, 1]];
 
 /** Faces are numbered as in allCells(): +X, -X, +Y, -Y, +Z, -Z. */
 const COLS = 3, ROWS = 2;
@@ -24,11 +35,15 @@ export class Cover {
   private readonly still = document.createElement('canvas');
   private readonly canvas = document.createElement('canvas');
   private readonly texture: THREE.CanvasTexture;
+  private readonly strokes: [number, number][];
   private last = '';
 
-  constructor(N: number) {
+  /** `strokes` are [width in cells, strength], wide and faint to narrow and solid: a soft edge
+   * without a blur filter, which Safari lacks. `detail` is pixels per cell. */
+  constructor(N: number, strokes = HEDGE_STROKES, detail = 24) {
     this.N = N;
-    this.size = Math.min(384, N * 24);
+    this.strokes = strokes;
+    this.size = Math.min(detail * 16, N * detail);
     for (const c of [this.still, this.canvas]) { c.width = this.size * COLS; c.height = this.size * ROWS; }
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.flipY = false;
@@ -57,8 +72,8 @@ export class Cover {
 
   private draw(g: CanvasRenderingContext2D, pieces: readonly CoverPiece[]) {
     const { size, N } = this, cell = size / N;
-    const byFace: [number, number][][][] = [[], [], [], [], [], []];
-    for (const piece of pieces) for (const path of piece.coverPaths(N)) byFace[path.face].push(path.points);
+    const byFace: CoverPath[][] = [[], [], [], [], [], []];
+    for (const piece of pieces) for (const path of piece.coverPaths(N)) byFace[path.face].push(path);
     g.lineCap = g.lineJoin = 'round';
     byFace.forEach((paths, face) => {
       if (!paths.length) return;
@@ -66,16 +81,35 @@ export class Cover {
       g.save();
       g.beginPath(); g.rect(x0, y0, size, size); g.clip();
       g.beginPath();
-      for (const points of paths) {
+      for (const { points } of paths) {
         points.forEach(([x, y], i) => i ? g.lineTo(x0 + x * cell, y0 + y * cell) : g.moveTo(x0 + x * cell, y0 + y * cell));
         if (points.length === 1) g.lineTo(x0 + points[0][0] * cell + 0.01, y0 + points[0][1] * cell);
       }
-      // Keep the leaf depression just wider than the slimmer body (plus a soft shadow).
-      // Wide and faint to narrow and solid: no blur filter, which Safari lacks.
-      for (const [width, alpha] of [[0.64, 0.22], [0.50, 0.3], [0.38, 0.45], [0.28, 0.7]]) {
+      const core = this.strokes[this.strokes.length - 1][0];
+      for (const [width, alpha] of this.strokes) {
         g.strokeStyle = `rgba(255,255,255,${alpha})`;
         g.lineWidth = width * cell;
         g.stroke();
+      }
+      for (const { points, tail, tip } of paths) {
+        if (!tail && !tip) continue;
+        for (const [width, alpha] of this.strokes) {
+          const soft = (width - core) * cell;
+          g.fillStyle = g.strokeStyle = `rgba(255,255,255,${alpha})`;
+          if (tail) {
+            g.beginPath();
+            g.arc(x0 + points[0][0] * cell, y0 + points[0][1] * cell, tail * cell + soft / 2, 0, Math.PI * 2);
+            g.fill();
+          }
+          if (tip) {
+            const [x, y] = points[points.length - 1], [dx, dy] = tip;
+            const at = (along: number, side: number): [number, number] => [x0 + (x + dx * along - dy * side) * cell, y0 + (y + dy * along + dx * side) * cell];
+            g.beginPath();
+            g.moveTo(...at(0.42, 0)); g.lineTo(...at(-0.08, 0.32)); g.lineTo(...at(-0.08, -0.32)); g.closePath();
+            g.fill();
+            if (soft) { g.lineWidth = soft; g.stroke(); }
+          }
+        }
       }
       g.restore();
     });
@@ -100,6 +134,27 @@ float hedgeCover(vec3 f) {
   vec2 uv = clamp(f.yz, half_, 1. - half_);
   return texture2D(uCover, (vec2(mod(f.x, 3.), floor(f.x / 3.)) + uv) / vec2(3., 2.)).r;
 }`;
+
+/** The same shadows on a flat sheet of paper: thinner, closer and with crisper edges. */
+export function shadeSheet(material: THREE.Material, uniforms: Cover['uniforms'], depth: { value: number }) {
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms, { uDepth: depth });
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${LOOKUP}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHedge = vHedgeRoot = transformed;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      uniform vec3 uLight;
+      uniform float uDepth;
+      ${LOOKUP}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 spot = hedgeFace(vHedgeRoot, vHedge);
+      vec2 sun = hedgeFace(vHedgeRoot, uLight * uN).yz - .5;
+      float under = hedgeCover(spot);
+      float near = hedgeCover(vec3(spot.x, spot.yz + sun * .09 / uN));
+      float far_ = hedgeCover(vec3(spot.x, spot.yz + sun * .19 / uN));
+      diffuseColor.rgb *= 1. - uDepth * max(.5 * under, .65 * near + .35 * far_);`);
+  };
+  material.customProgramCacheKey = () => 'sheet';
+}
 
 /** Shade a hedge material under and beside the pieces, and trim the grid into it. */
 export function shadeHedge(material: THREE.Material, uniforms: Cover['uniforms'], sprigs: boolean) {

@@ -1336,8 +1336,8 @@ class Game {
       this.foliagePoints.length = 0;
       if (environmental) for (const v of this.views) v.foliageProbes(this.foliagePoints);
       this.cube.updateFoliage(dt, this.foliagePoints, environmental);
-      this.cube.updateCover(this.views, this.lightDir.copy(this.keyLight.position).applyQuaternion(this.camera.quaternion).normalize());
     }
+    this.cube?.updateCover(this.views, this.lightDir.copy(this.keyLight.position).applyQuaternion(this.camera.quaternion).normalize());
     this.root.position.y = environmental ? Math.sin(t * 1.1) * 0.06 : 0;
     if (animate) this.celebration.update(dt);
     else this.celebration.clear();

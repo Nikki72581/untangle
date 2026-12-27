@@ -613,6 +613,26 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 
 /* ---------- Themes: scenery behind the cube (set by data-look on <html>) ---------- */
+:root[data-look='classic'] {
+  /* A page from a school notebook: grain, punched holes, a red margin and blue rules. */
+  --hole: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.55' cy='.68' r='.62'%3E%3Cstop offset='.45' stop-color='%23d8d0c4'/%3E%3Cstop offset='1' stop-color='%23968b7c'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='11' cy='11.6' r='8.6' fill='%23fffaf0'/%3E%3Ccircle cx='11' cy='11' r='8' fill='url(%23g)'/%3E%3C/svg%3E");
+  --rule: rgba(96,142,204,.5);
+  --margin: rgba(226,104,92,.75);
+}
+:root[data-theme='dark'][data-look='classic'] {
+  --hole: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.55' cy='.68' r='.62'%3E%3Cstop offset='.45' stop-color='%23151517'/%3E%3Cstop offset='1' stop-color='%23000000'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='11' cy='11.6' r='8.6' fill='%23505054'/%3E%3Ccircle cx='11' cy='11' r='8' fill='url(%23g)'/%3E%3C/svg%3E");
+  --rule: rgba(104,142,198,.5);
+  --margin: rgba(214,92,84,.7);
+}
+:root[data-look='classic'] {
+  --scene-art: url('/art/classic/page.webp') 0 0 / 192px,
+    var(--hole) 1px max(14%, 128px) / 22px no-repeat, var(--hole) 1px 48% / 22px no-repeat, var(--hole) 1px 79% / 22px no-repeat,
+    linear-gradient(var(--margin), var(--margin)) 25px 0 / 1px 100% no-repeat,
+    repeating-linear-gradient(transparent 0 35px, var(--rule) 35px 36px) 0 calc(env(safe-area-inset-top) + 60px) / 100% 100% no-repeat;
+}
+/* The tools on the page are paper and pencil too; the menus keep their own colors. */
+:root[data-look='classic'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #ddd0bd; --frame: #fffaf1; --line: #d3c4ae; }
+:root[data-theme='dark'][data-look='classic'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #4a4a4e; --frame: #38383b; --line: #55555a; }
 :root[data-look='garden'] {
   /* A bright clearing behind the hedge; branches out of focus in the top corners. */
   --scene-art: radial-gradient(ellipse 90% 46% at 50% 50%, rgba(255,255,236,.75), transparent 75%);
@@ -753,8 +773,8 @@ h1,.menu-title{font-weight:650;letter-spacing:-.035em;margin-right:0}
 .seg button{font-weight:500;letter-spacing:0}
 :root :is(.done-card h2,.stat-grid strong){font-weight:650;letter-spacing:-.03em}
 :root :is(button,a,select):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-:root[data-look='classic']{--paper:#f1f5f2;--paper-2:#e1e9e8;--ink:#20343c;--muted:#455e66;--line:#b7c9c9;--bar:#c7d6d5;--frame:#f8faf7;--btn-line:#9eb5b6;--accent:#27695f;--scene-top:#f1f5f2;--scene-bottom:#e1e9e8;--veil:rgba(241,245,242,.97);--backdrop:radial-gradient(ellipse at 50% 25%,#a6c0c0,#4c6976)}
-:root[data-theme='dark'][data-look='classic']{--paper:#142c35;--paper-2:#101d29;--ink:#f3eee5;--muted:#bdcfd0;--line:#3c5963;--bar:#35505a;--frame:#223d49;--btn-line:#53717a;--accent:#b8ddce;--scene-top:#203b49;--scene-bottom:#101d29;--veil:rgba(20,44,53,.97);--backdrop:radial-gradient(ellipse at 50% 32%,#223e49,#09151f 75%)}
+:root[data-look='classic']{--paper:#f1f5f2;--paper-2:#e1e9e8;--ink:#20343c;--muted:#455e66;--line:#b7c9c9;--bar:#c7d6d5;--frame:#f8faf7;--btn-line:#9eb5b6;--accent:#27695f;--scene-top:#fbf1e2;--scene-bottom:#f6e9d7;--veil:rgba(241,245,242,.97);--backdrop:radial-gradient(ellipse at 50% 25%,#a6c0c0,#4c6976)}
+:root[data-theme='dark'][data-look='classic']{--paper:#142c35;--paper-2:#101d29;--ink:#f3eee5;--muted:#bdcfd0;--line:#3c5963;--bar:#35505a;--frame:#223d49;--btn-line:#53717a;--accent:#b8ddce;--scene-top:#262628;--scene-bottom:#1f1f21;--veil:rgba(20,44,53,.97);--backdrop:radial-gradient(ellipse at 50% 32%,#223e49,#09151f 75%)}
 
 :root:not([data-theme='dark']){--backdrop:radial-gradient(ellipse at 50% 25%,#dce8e4,#b3c9c7 90%)}
 .pane-bar{margin-inline:0}.settings-pane{overflow-x:hidden;scrollbar-color:var(--line) transparent}
