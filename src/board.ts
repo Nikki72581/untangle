@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { shopLight } from './gloss';
 import { buildPearls } from './pearls';
-import { Cover, LIGHT_STROKES, ROPE_STROKES, SHEET_STROKES, shadeGlass, shadeSheet } from './cover';
+import { Cover, LIGHT_STROKES, PETAL_STROKES, ROPE_STROKES, SHEET_STROKES, shadeGlass, shadeSheet } from './cover';
 import type { CoverPiece, GlassUniforms, IceUniforms, SheetFinish } from './cover';
 
 export type Theme = 'light' | 'dark';
@@ -186,7 +186,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
     if (surface === 'garden') {
       if (!sheet || sheetOf !== 'garden') {
         disposeFoliage();
-        cover = new Cover(N, ROPE_STROKES, 40);
+        cover = new Cover(N, PETAL_STROKES, 40);
         sheet = leafSurface(cover, sheetDepth);
         sheetOf = 'garden';
         core.geometry = woodBlock(N, Math.min(0.30, N * 0.045));

@@ -3,7 +3,7 @@ import { V3, eq, exitLine, toWorld } from './cube';
 import { shopLight } from './gloss';
 import type { ArrowDef } from './level';
 import type { CoverPath } from './cover';
-import { HEAD_PLACEMENT, CANDY_RADIUS, CUTOUT, isCutout, isRound, NEON_RADIUS, candyHead, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, headGesture, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE, hasFace, shadeSkin, skinTone } from './creatures';
+import { HEAD_PLACEMENT, CANDY_RADIUS, CUTOUT, isCutout, isRound, NEON_RADIUS, PETAL_STEM_RADIUS, PETAL_LIFT, petalHead, candyHead, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, headGesture, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE, hasFace, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, FaceActivity, FaceWeights } from './creatures';
 import { PIECE_SCALE, ARROW_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
@@ -158,6 +158,8 @@ const GLOW_TAN = new THREE.Vector3();
 const LOOK_BASIS = new THREE.Matrix4(), LOOK_TURN = new THREE.Quaternion(), LOOK_NOD = new THREE.Euler();
 const LOOK_OUT = new THREE.Vector3(), LOOK_AHEAD = new THREE.Vector3(), LOOK_TO = new THREE.Vector3(), LOOK_RIGHT = new THREE.Vector3(), LOOK_UP = new THREE.Vector3();
 const candyHeadGeo = candyHead();
+const petalHeadGeo = petalHead();
+const PETAL_BEND = 0.34;
 const candyTailGeo = shadeSkin(new THREE.SphereGeometry(1, 24, 16));
 const CANDY_BEND = 0.36;
 
@@ -220,14 +222,14 @@ export function setEdgeShade(mat: THREE.MeshPhysicalMaterial, strength: number, 
  * sheen at their edges and candy a glossy sugar coat, so light shows their curvature. */
 function applyFinish(mat: THREE.MeshPhysicalMaterial, style: PieceStyle) {
   if (style === 'neon') shadeTube(mat);
-  else setEdgeShade(mat, style === 'classic' || isCutout(style) ? 0 : style === 'candy' ? 0.34 : 0.38, style === 'candy');
-  mat.roughness = style === 'candy' ? 0.16 : style === 'caterpillar' ? 0.48 : style === 'neon' ? 0.3 : style === 'cutout' ? 0.9 : style === 'painted' ? 0.55 : style === 'carved' ? 0.8 : 0.6;
+  else setEdgeShade(mat, style === 'classic' || isCutout(style) ? 0 : style === 'candy' ? 0.34 : style === 'botanical' ? 0.22 : 0.38, style === 'candy');
+  mat.roughness = style === 'candy' ? 0.16 : style === 'caterpillar' ? 0.48 : style === 'botanical' ? 0.42 : style === 'neon' ? 0.3 : style === 'cutout' ? 0.9 : style === 'painted' ? 0.55 : style === 'carved' ? 0.8 : 0.6;
   mat.toneMapped = style !== 'neon'; // tone mapping would wash out the light
   mat.sheen = style === 'caterpillar' ? 0.12 : 0;
   mat.sheenRoughness = 0.45;
   mat.sheenColor.set('#fff4e0');
-  mat.clearcoat = style === 'candy' ? 1 : style === 'painted' ? 0.35 : style === 'caterpillar' ? 0.18 : 0;
-  mat.clearcoatRoughness = style === 'painted' || style === 'caterpillar' ? 0.4 : 0.06;
+  mat.clearcoat = style === 'candy' ? 1 : style === 'painted' ? 0.35 : style === 'caterpillar' ? 0.18 : style === 'botanical' ? 0.25 : 0;
+  mat.clearcoatRoughness = style === 'painted' || style === 'caterpillar' || style === 'botanical' ? 0.4 : 0.06;
   mat.envMap = style === 'candy' && typeof document !== 'undefined' ? shopLight() : null;
   mat.envMapIntensity = 1.15;
 }
@@ -336,7 +338,7 @@ export class ArrowView {
   }
 
   private pieceScale() {
-    return this.style === 'classic' ? ARROW_SCALE : isCutout(this.style) || this.style === 'neon' ? 1 : this.style === 'caterpillar' ? PIECE_SCALE * CATERPILLAR_SCALE : PIECE_SCALE;
+    return this.style === 'classic' ? ARROW_SCALE : isCutout(this.style) || this.style === 'neon' || this.style === 'botanical' ? 1 : this.style === 'caterpillar' ? PIECE_SCALE * CATERPILLAR_SCALE : PIECE_SCALE;
   }
 
   private buildPath(N: number) {
@@ -523,7 +525,7 @@ export class ArrowView {
         const tangent = this.sample(distance + 0.12).pos.sub(this.sample(distance - 0.12).pos);
         if (tangent.lengthSq() > 1e-8) smp.tan.copy(tangent.normalize());
         // Keep the underside above the cube, even on the fullest segments.
-        smp.pos.addScaledVector(smp.nrm, radius * flat + (this.style === 'caterpillar' ? LEAF_BED : 0.024 * PIECE_SCALE) - LIFT);
+        smp.pos.addScaledVector(smp.nrm, radius * flat + (this.style === 'caterpillar' ? LEAF_BED : this.style === 'botanical' ? PETAL_LIFT : 0.024 * PIECE_SCALE) - LIFT);
       }
       const up = smp.nrm.addScaledVector(smp.tan, -smp.nrm.dot(smp.tan)).normalize();
       right.crossVectors(up, smp.tan).normalize();
@@ -543,7 +545,7 @@ export class ArrowView {
         nor.setXYZ(index, nv.x, nv.y, nv.z);
         if (colors) {
           // Darker creases between the caterpillar's segments; candy is smooth.
-          const [r, g, b] = skinTone(cy, this.style === 'candy' ? 0.04 : caterpillarDetail(s, cy));
+          const [r, g, b] = skinTone(cy, this.style === 'candy' ? 0.04 : this.style === 'botanical' ? 0.018 : caterpillarDetail(s, cy));
           colors.setXYZ(index, r, g, b);
         }
       }
@@ -564,7 +566,7 @@ export class ArrowView {
 
     const h = this.sample(this.offset + this.bodyLen + (round ? 0.0001 : 0));
     // Raise the head to the body's centre line (candy: radius × thickness + clearance).
-    if (round) h.pos.addScaledVector(h.nrm, (this.style === 'candy' ? CANDY_RADIUS * creatureThickness('candy') + 0.024 : HEAD_RADIUS * 0.94) * this.pieceScale() + (this.style === 'caterpillar' ? LEAF_BED : 0) - LIFT);
+    if (round) h.pos.addScaledVector(h.nrm, (this.style === 'candy' ? CANDY_RADIUS * creatureThickness('candy') + 0.024 : this.style === 'botanical' ? PETAL_STEM_RADIUS * creatureThickness('botanical') + PETAL_LIFT : HEAD_RADIUS * 0.94) * this.pieceScale() + (this.style === 'caterpillar' ? LEAF_BED : 0) - LIFT);
     const hUp = h.nrm.addScaledVector(h.tan, -h.nrm.dot(h.tan)).normalize();
     const hRight = new THREE.Vector3().crossVectors(hUp, h.tan);
     this.headRig.position.copy(h.pos);
@@ -656,11 +658,11 @@ export class ArrowView {
   setStyle(style: PieceStyle) {
     if (style === this.style) return;
     this.style = style;
-    this.usePath(style === 'neon' ? NEON_BEND : isCutout(style) ? CUTOUT_BEND : style === 'candy' ? CANDY_BEND : style === 'caterpillar' ? CATERPILLAR_BEND : 0);
+    this.usePath(style === 'neon' ? NEON_BEND : isCutout(style) ? CUTOUT_BEND : style === 'candy' ? CANDY_BEND : style === 'botanical' ? PETAL_BEND : style === 'caterpillar' ? CATERPILLAR_BEND : 0);
     const round = isRound(style);
     // More samples only for the round bodies ; Classic remains unchanged.
-    this.rings = style === 'candy' ? 20 : round || isCutout(style) || style === 'neon' ? 16 : RING;
-    this.spacing = style === 'candy' ? 0.06 : round ? BEAD / 8 : SPACING;
+    this.rings = style === 'candy' ? 20 : style === 'botanical' ? 12 : round || isCutout(style) || style === 'neon' ? 16 : RING;
+    this.spacing = style === 'candy' ? 0.06 : style === 'botanical' ? 0.075 : round ? BEAD / 8 : SPACING;
     this.count = Math.ceil(this.bodyLen / this.spacing) + 1;
     this.body.geometry.dispose();
     this.body.geometry = this.shaftGeometry();
@@ -673,7 +675,7 @@ export class ArrowView {
     this.setHalo(style === 'neon');
     this.paint();
     if (!hasFace(style)) {
-      this.head.geometry = style === 'candy' ? candyHeadGeo : style === 'neon' ? neonHeadGeo : isCutout(style) ? cutoutHeadGeo : headGeo;
+      this.head.geometry = style === 'candy' ? candyHeadGeo : style === 'botanical' ? petalHeadGeo : style === 'neon' ? neonHeadGeo : isCutout(style) ? cutoutHeadGeo : headGeo;
       this.head.position.set(0, isCutout(style) || style === 'neon' ? 0.006 : 0, 0);
       this.head.scale.setScalar(1);
       this.headRig.scale.setScalar(style === 'candy' ? 1 : this.pieceScale());
@@ -942,10 +944,11 @@ export class ArrowView {
       if (paths[paths.length - 1]?.face !== face) paths.push({ face, points: [] });
       const path = paths[paths.length - 1];
       path.points.push([p[(a + 1) % 3] + N / 2, p[(a + 2) % 3] + N / 2]);
-      if (isCutout(this.style) || this.style === 'candy' || this.style === 'neon') {
+      if (isCutout(this.style) || this.style === 'candy' || this.style === 'neon' || this.style === 'botanical') {
         if (i === count) {
           const t = this.sample(Math.max(0, distance - 0.01)).tan, d = [t.x, t.y, t.z];
           path.tip = [d[(a + 1) % 3], d[(a + 2) % 3]];
+          if (this.style === 'botanical') path.tipKind = 'petal';
         }
       }
     }

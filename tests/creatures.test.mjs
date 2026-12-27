@@ -127,3 +127,25 @@ test('the boiled-sweet arrowhead is closed, faces outward and stays in its cell'
   }
   for (let i = 0; i < p.count; i++) assert.ok(at(p, i).every(v => Math.abs(v) < 0.46));
 });
+
+test('botanical stem and sculpted petal are slim, directional and faceless', async () => {
+  const { petalHead, PETAL_STEM_RADIUS, PETAL_LIFT, isRound } = await import('../src/creatures.ts');
+  assert.ok(isRound('botanical'));
+  assert.ok(!hasFace('botanical'));
+  assert.ok(creatureRadius('botanical', 0) < PETAL_STEM_RADIUS);
+  assert.equal(creatureRadius('botanical', 1), PETAL_STEM_RADIUS);
+  const petal = petalHead();
+  petal.computeBoundingBox();
+  const { min, max } = petal.boundingBox;
+  assert.ok(max.x > PETAL_STEM_RADIUS * 1.9 && max.x < 0.28);
+  assert.ok(max.z > 0.4 && max.z < 0.5);
+  assert.ok(-min.y < PETAL_STEM_RADIUS * creatureThickness('botanical') + PETAL_LIFT);
+  for (const attr of ['position', 'normal', 'color']) {
+    assert.ok(petal.getAttribute(attr).array.every(Number.isFinite));
+  }
+  const p = petal.getAttribute('position'), n = petal.getAttribute('normal');
+  for (let i = 0; i < p.count; i++) {
+    if (p.getX(i) > 0.15) assert.ok(n.getX(i) > 0, 'outward-facing petal normals');
+    if (p.getZ(i) > 0.42) assert.ok(Math.abs(p.getX(i)) < 0.01, 'sharp directional tip');
+  }
+});

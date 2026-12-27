@@ -4,13 +4,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 /** How the puzzle pieces are drawn. Chosen by the theme (src/themes.ts).
  * Classic: flat arrows. Cutout: arrows cut from thick colored card.
  * Painted: the same in smooth painted wood. Carved: the same in flecked stone. Caterpillar: sculpted creatures with faces.
+ * Botanical: smooth stems ending in sculpted, directional petals.
  * Candy: round, glossy candy ropes with a cream stripe winding round and a boiled-sweet tip. Every arrow has a plain rounded end.
  * Neon: bent glass tubes, lit from inside, that throw their color across the cube. */
-export type PieceStyle = 'classic' | 'cutout' | 'painted' | 'carved' | 'caterpillar' | 'candy' | 'neon';
+export type PieceStyle = 'classic' | 'cutout' | 'painted' | 'carved' | 'caterpillar' | 'botanical' | 'candy' | 'neon';
 /** Flat shapes cut from a sheet, with a broad head. */
 export const isCutout = (style: PieceStyle) => style === 'cutout' || style === 'painted' || style === 'carved';
 /** Round, vertex-shaded bodies (as opposed to the flat swept arrows). */
-export const isRound = (style: PieceStyle) => style === 'caterpillar' || style === 'candy';
+export const isRound = (style: PieceStyle) => style === 'caterpillar' || style === 'candy' || style === 'botanical';
 export type Expression = 'calm' | typeof expressions[number];
 type Creature = 'caterpillar';
 export const hasFace = (style: PieceStyle): style is Creature => style === 'caterpillar';
@@ -61,6 +62,7 @@ export function creatureRadius(style: PieceStyle, s: number) {
   if (isCutout(style)) return CUTOUT.half;
   if (style === 'neon') return NEON_RADIUS;
   if (style === 'candy') return CANDY_RADIUS;
+  if (style === 'botanical') return PETAL_STEM_RADIUS * (0.78 + 0.22 * ease(s / 0.38));
   // One continuous silk-like body. Tiny rounded creases suggest segments,
   // rather than pinching each segment into a separate bead.
   const t = Math.min(1, Math.max(0, s) / 0.72);
@@ -72,10 +74,42 @@ export const BEAD = 0.27;
 const BEAD_RADIUS = 0.272;
 /** Before PIECE_SCALE. */
 export const CANDY_RADIUS = 0.17;
+/** Garden: a narrow stem and a low, sculpted petal pointing along +Z. */
+export const PETAL_STEM_RADIUS = 0.105;
+export const PETAL_LIFT = 0.022;
+export function petalHead() {
+  const positions: number[] = [], colors: number[] = [], indices: number[] = [];
+  const rows = 20, rings = 24;
+  for (let i = 0; i <= rows; i++) {
+    const t = i / rows;
+    const envelope = Math.sin(Math.PI * t);
+    // Full shoulders toward the base, a longer taper toward the exit.
+    const width = 0.245 * Math.pow(envelope, 0.85) * (1.18 - 0.36 * t);
+    const height = 0.068 * Math.pow(envelope, 0.65);
+    for (let j = 0; j < rings; j++) {
+      const a = j * Math.PI * 2 / rings, up = Math.sin(a);
+      // A very restrained raised midrib: the petal is not a flat arrow decal.
+      const ridge = Math.pow(Math.max(0, up), 16);
+      positions.push(Math.cos(a) * width, up * height + 0.012 * envelope * ridge, -0.27 + 0.70 * t);
+      colors.push(...skinTone(up, 0.018 + 0.055 * ridge * envelope));
+      if (i < rows) {
+        const a = i * rings + j, b = i * rings + (j + 1) % rings;
+        indices.push(a, b, a + rings, b, b + rings, a + rings);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
 // Inchworms are nearly round, resting close to the leaf surface.
 /** Cut-outs, in cells: half the strip's width, half its thickness. */
 export const CUTOUT = { half: 0.145, thick: 0.05 } as const;
-export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : isCutout(style) ? CUTOUT.thick / CUTOUT.half : style === 'candy' ? 0.92 : style === 'neon' ? 0.5 : 0.78;
+export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : isCutout(style) ? CUTOUT.thick / CUTOUT.half : style === 'candy' ? 0.92 : style === 'botanical' ? 0.72 : style === 'neon' ? 0.5 : 0.78;
 /** Neon tubes are slimmer than classic arrows, so the glow around them reads as light. */
 export const NEON_RADIUS = 0.105;
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));

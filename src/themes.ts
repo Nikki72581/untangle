@@ -21,7 +21,7 @@ export interface Look {
 
 export const LOOKS: Look[] = [
   { id: 'classic', name: 'Classic Paper', description: 'Clean arrows on warm paper', pieces: 'cutout', surface: 'paper', palette: 'classic' },
-  { id: 'garden', name: 'Caterpillar Garden', description: 'Silk inchworms on a living leaf', pieces: 'caterpillar', surface: 'garden', palette: 'garden' },
+  { id: 'garden', name: 'Botanical Garden', description: 'Petal paths on a living leaf', pieces: 'botanical', surface: 'garden', palette: 'garden' },
   { id: 'candy', name: 'Candy Shop', description: 'Rainbow candy on cream icing', pieces: 'candy', surface: 'icing', palette: 'candy' },
   { id: 'cabin', name: 'Woodland Cabin', description: 'Painted arrows on maple and walnut', pieces: 'painted', surface: 'wood', palette: 'autumn' },
   { id: 'winter', name: 'Winter Frost', description: 'Bright arrows on a block of ice', pieces: 'painted', surface: 'frost', palette: 'night' },
@@ -34,7 +34,7 @@ export const lookById = (id: string | null) => LOOKS.find(l => l.id === id) ?? L
 /** Map the old separate "Puzzle pieces" and "Cube material" settings to the
  * closest theme, so returning players keep roughly the look they chose. */
 export function lookFromLegacy(material: string | null, pieces: string | null): Look {
-  if (pieces === 'caterpillar' || pieces === 'snake' || material === 'garden') return lookById('garden');
+  if (pieces === 'botanical' || pieces === 'caterpillar' || pieces === 'snake' || material === 'garden') return lookById('garden');
   const bySurface: Record<string, LookId> = { wood: 'cabin', frost: 'winter', stone: 'zen' };
   return lookById(material ? bySurface[material] ?? 'classic' : 'classic');
 }

@@ -440,6 +440,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 :is(.piece-classic, .piece-cutout, .piece-painted, .piece-carved) b { clip-path: polygon(0 0, 100% 50%, 0 100%); border-radius: 0; }
 :is(.piece-classic, .piece-cutout, .piece-painted, .piece-carved) em { display: none; }
 .piece-caterpillar i { height: 13px; top: 11px; -webkit-mask: radial-gradient(circle at 6px 50%, #000 0 6.5px, transparent 7px) 0 0 / 7px 100%; mask: radial-gradient(circle at 6px 50%, #000 0 6.5px, transparent 7px) 0 0 / 7px 100%; }
+.piece-botanical i { height: 6px; top: 14.5px; box-shadow: inset 0 -1px 2px #0002; }
+.piece-botanical b { width: 23px; height: 17px; top: 9px; right: 6px; border-radius: 0; clip-path: polygon(0 50%, 17% 21%, 37% 6%, 58% 12%, 79% 29%, 100% 50%, 79% 71%, 58% 88%, 37% 94%, 17% 79%); background-image: linear-gradient(180deg, #fff3 0%, #fff5 48%, #0001 52%, #0002 100%); }
+.piece-botanical em { display: none; }
 .piece-candy i { height: 11px; top: 12px; box-shadow: inset 0 -2px 2px rgba(0, 0, 0, 0.15); background-image: repeating-linear-gradient(-55deg, transparent 0 4px, #fff4e6 4px 7px) !important; }
 .piece-candy b { clip-path: polygon(0 0, 100% 50%, 0 100%); border-radius: 4px; width: 18px; height: 22px; top: 6px; right: 6px; }
 .piece-candy em { display: none; }

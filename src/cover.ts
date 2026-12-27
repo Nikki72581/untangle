@@ -6,12 +6,14 @@ export interface CoverPath {
   points: [number, number][];
   /** Arrows only: which way the head points, at the last point. */
   tip?: [number, number];
+  tipKind?: 'petal';
 }
 export interface CoverPiece { id: number; state: string; light: string; coverPaths(N: number): CoverPath[] }
 
 /** Just wider than a caterpillar's body, plus a soft shadow. */
 const HEDGE_STROKES: [number, number][] = [[0.64, 0.22], [0.50, 0.3], [0.38, 0.45], [0.28, 0.7]];
 /** Candy ropes: rounder, so their shade spreads a little further. */
+export const PETAL_STROKES: [number, number][] = [[0.34, 0.24], [0.26, 0.45], [0.18, 1]];
 export const ROPE_STROKES: [number, number][] = [[0.44, 0.25], [0.35, 0.4], [0.25, 1]];
 /** Felt cut-outs: the strip itself with a narrow soft edge. */
 export const SHEET_STROKES: [number, number][] = [[0.42, 0.3], [0.35, 0.45], [0.28, 1]];
@@ -109,7 +111,7 @@ export class Cover {
         g.lineWidth = width * cell;
         g.stroke();
       }
-      for (const { points, tip } of paths) {
+      for (const { points, tip, tipKind } of paths) {
         if (this.lights || !tip) continue; // the strokes are wide enough
         for (const [width, alpha] of this.strokes) {
           const soft = (width - core) * cell;
@@ -117,7 +119,14 @@ export class Cover {
           const [x, y] = points[points.length - 1], [dx, dy] = tip;
           const at = (along: number, side: number): [number, number] => [x0 + (x + dx * along - dy * side) * cell, y0 + (y + dy * along + dx * side) * cell];
           g.beginPath();
-          g.moveTo(...at(0.42, 0)); g.lineTo(...at(-0.08, 0.32)); g.lineTo(...at(-0.08, -0.32)); g.closePath();
+          if (tipKind === 'petal') {
+            g.moveTo(...at(-0.27, 0));
+            g.bezierCurveTo(...at(-0.12, 0.32), ...at(0.15, 0.32), ...at(0.43, 0));
+            g.bezierCurveTo(...at(0.15, -0.32), ...at(-0.12, -0.32), ...at(-0.27, 0));
+          } else {
+            g.moveTo(...at(0.42, 0)); g.lineTo(...at(-0.08, 0.32)); g.lineTo(...at(-0.08, -0.32));
+          }
+          g.closePath();
           g.fill();
           if (soft) { g.lineWidth = soft; g.stroke(); }
         }
