@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { V3, eq, exitLine, toWorld } from './cube';
 import type { ArrowDef } from './level';
 import type { CoverPath } from './cover';
-import { HEAD_PLACEMENT, CANDY_RADIUS, isRound, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, headGesture, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, hasFace, shadeSkin, skinTone } from './creatures';
+import { HEAD_PLACEMENT, CANDY_RADIUS, isRound, candyStripe, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, headGesture, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE, hasFace, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, FaceActivity, FaceWeights } from './creatures';
 import { PIECE_SCALE, ARROW_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
@@ -214,7 +214,9 @@ export class ArrowView {
     else this.setStyle(style);
   }
 
-  private pieceScale() { return this.style === 'classic' ? ARROW_SCALE : PIECE_SCALE; }
+  private pieceScale() {
+    return this.style === 'classic' ? ARROW_SCALE : this.style === 'caterpillar' ? PIECE_SCALE * CATERPILLAR_SCALE : PIECE_SCALE;
+  }
 
   private buildPath(N: number) {
     const { cells, dir } = this.def;
@@ -423,7 +425,7 @@ export class ArrowView {
 
     const h = this.sample(this.offset + this.bodyLen + (round ? 0.0001 : 0));
     // Raise the head to the body's centre line (candy: radius × thickness + clearance).
-    if (round) h.pos.addScaledVector(h.nrm, (this.style === 'candy' ? CANDY_RADIUS * creatureThickness('candy') + 0.024 : HEAD_RADIUS * 0.8) * PIECE_SCALE + (this.style === 'caterpillar' ? LEAF_BED : 0) - LIFT);
+    if (round) h.pos.addScaledVector(h.nrm, (this.style === 'candy' ? CANDY_RADIUS * creatureThickness('candy') + 0.024 : HEAD_RADIUS * 0.8) * this.pieceScale() + (this.style === 'caterpillar' ? LEAF_BED : 0) - LIFT);
     const hUp = h.nrm.addScaledVector(h.tan, -h.nrm.dot(h.tan)).normalize();
     const hRight = new THREE.Vector3().crossVectors(hUp, h.tan);
     this.headRig.position.copy(h.pos);
@@ -519,7 +521,7 @@ export class ArrowView {
     const round = isRound(style);
     // More samples only for the round bodies (finer still for candy stripes); Classic remains unchanged.
     this.rings = style === 'candy' ? 20 : round ? 16 : RING;
-    this.spacing = style === 'candy' ? 0.03 : round ? BEAD / 9 : SPACING;
+    this.spacing = style === 'candy' ? 0.03 : round ? BEAD / 8 : SPACING;
     this.count = Math.ceil(this.bodyLen / this.spacing) + 1;
     this.body.geometry.dispose();
     this.body.geometry = this.shaftGeometry();
@@ -546,10 +548,10 @@ export class ArrowView {
       const place = HEAD_PLACEMENT[style];
       this.head.position.set(place.position[0], place.position[1], place.position[2]);
       this.head.scale.set(place.scale[0], place.scale[1], place.scale[2]);
-      this.headRig.scale.setScalar(PIECE_SCALE);
+      this.headRig.scale.setScalar(this.pieceScale());
       if (!this.face) {
-        // Glossy, like wet eyes: the clear coat gives the eyes and mouth a crisp highlight.
-        const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.12, transparent: true });
+        // A gentle satin gloss keeps the eyes lively without harsh reflections.
+        const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.46, metalness: 0, clearcoat: 0.65, clearcoatRoughness: 0.22, transparent: true });
         setEdgeShade(material, 0.2);
         this.face = new THREE.Mesh(animatedFaceGeometry(style), material);
         this.face.userData.arrowId = this.def.id;
@@ -828,7 +830,7 @@ export class ArrowView {
 function caterpillarDetail(s: number, cy: number) {
   const fold = 0.5 - 0.5 * Math.cos(s * Math.PI * 2 / BEAD); // 0 on a bead, 1 in a crease
   const crest = (1 - fold) * Math.pow(Math.max(0, cy), 2);
-  return -0.26 * Math.pow(fold, 2.2) + 0.06 * crest;
+  return -0.17 * Math.pow(fold, 2.2) + 0.055 * crest;
 }
 
 /** A two-vertex-wide ribbon with `stations` rows; positions and UVs are set by layoutGlow(). */

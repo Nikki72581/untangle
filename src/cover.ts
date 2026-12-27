@@ -70,8 +70,9 @@ export class Cover {
         points.forEach(([x, y], i) => i ? g.lineTo(x0 + x * cell, y0 + y * cell) : g.moveTo(x0 + x * cell, y0 + y * cell));
         if (points.length === 1) g.lineTo(x0 + points[0][0] * cell + 0.01, y0 + points[0][1] * cell);
       }
-      // Wide and faint to narrow and solid: a soft edge without a blur filter, which Safari lacks.
-      for (const [width, alpha] of [[0.74, 0.22], [0.6, 0.3], [0.46, 0.45], [0.32, 0.7]]) {
+      // Keep the leaf depression just wider than the slimmer body (plus a soft shadow).
+      // Wide and faint to narrow and solid: no blur filter, which Safari lacks.
+      for (const [width, alpha] of [[0.64, 0.22], [0.50, 0.3], [0.38, 0.45], [0.28, 0.7]]) {
         g.strokeStyle = `rgba(255,255,255,${alpha})`;
         g.lineWidth = width * cell;
         g.stroke();

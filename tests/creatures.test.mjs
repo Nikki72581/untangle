@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PIECE_SCALE } from '../src/piece-motion.ts';
-import { creatureRadius, creatureThickness, skinTone, faceGeometry, animatedFaceGeometry, FACE_TARGETS, faceWeights, caterpillarHeadGeometry, candyStripe, hasFace, BEAD, HEAD_RADIUS } from '../src/creatures.ts';
+import { creatureRadius, creatureThickness, skinTone, faceGeometry, animatedFaceGeometry, FACE_TARGETS, faceWeights, caterpillarHeadGeometry, candyStripe, hasFace, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE } from '../src/creatures.ts';
 
 test('sculpted profiles are dimensional, tapered, and inside the cell', () => {
   assert.equal(creatureThickness('classic'), 0.2);
@@ -17,7 +17,12 @@ test('sculpted profiles are dimensional, tapered, and inside the cell', () => {
   }
   assert.ok(creatureRadius('caterpillar', BEAD * 4) > creatureRadius('caterpillar', BEAD * 4.5));
   // A head and a body in neighbouring cells don't touch.
-  assert.ok((HEAD_RADIUS + creatureRadius('caterpillar', BEAD * 4)) * PIECE_SCALE < 0.55);
+  assert.ok((HEAD_RADIUS + creatureRadius('caterpillar', BEAD * 4)) * PIECE_SCALE * CATERPILLAR_SCALE < 0.40);
+  // Visual footprint shrinks without changing the shared movement scale or other themes.
+  assert.ok(CATERPILLAR_SCALE >= 0.72 && CATERPILLAR_SCALE <= 0.80);
+  assert.ok(2 * HEAD_RADIUS * PIECE_SCALE * CATERPILLAR_SCALE < 0.46);
+  assert.ok(2 * creatureRadius('caterpillar', BEAD * 4) * PIECE_SCALE * CATERPILLAR_SCALE < 0.32);
+  assert.ok(BEAD >= 0.24 && BEAD <= 0.30);
   // Candy is a round rope that still fits within the cell.
   assert.ok(creatureThickness('candy') > 0.6 && creatureThickness('candy') <= 1);
   assert.ok(skinTone(1)[0] > skinTone(-1)[0]);
@@ -34,6 +39,8 @@ test('shared expression geometries have finite positions, normals and vertex col
     }
   };
   validate(caterpillarHeadGeometry);
+  caterpillarHeadGeometry.computeBoundingBox();
+  assert.ok(caterpillarHeadGeometry.boundingBox.max.y < 1.46, 'compact feelers');
   for (const style of ['caterpillar']) {
     for (const expression of ['calm', ...FACE_TARGETS.slice(0, -4)]) {
       const geometry = faceGeometry(style, expression);
