@@ -1,4 +1,10 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "graphics-refresh": false,
+      "no-preview/**": false
+    }
+  },
   "headers": [
     {
       "source": "/sw.js",
