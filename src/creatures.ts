@@ -3,8 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** How the puzzle pieces are drawn. Chosen by the theme (src/themes.ts).
  * Classic: flat arrows. Cutout: arrows cut from thick colored card.
- * Painted: the same with a round tail, in smooth painted wood. Carved: the same in flecked stone. Caterpillar: sculpted creatures with faces.
- * Candy: round, glossy candy ropes with a cream stripe winding round, a gumdrop tail and a boiled-sweet tip.
+ * Painted: the same in smooth painted wood. Carved: the same in flecked stone. Caterpillar: sculpted creatures with faces.
+ * Candy: round, glossy candy ropes with a cream stripe winding round and a boiled-sweet tip. Every arrow has a plain rounded end.
  * Neon: bent glass tubes, lit from inside, that throw their color across the cube. */
 export type PieceStyle = 'classic' | 'cutout' | 'painted' | 'carved' | 'caterpillar' | 'candy' | 'neon';
 /** Flat shapes cut from a sheet, with a broad head. */
@@ -119,16 +119,12 @@ export const BEAD = 0.27;
 const BEAD_RADIUS = 0.272;
 /** Before PIECE_SCALE. */
 export const CANDY_RADIUS = 0.17;
-/** The gumdrop at the tail, in cells. */
-export const CANDY_TAIL = 0.215;
 // Caterpillars are nearly round, pressed a little into the leaves.
-/** Cut-outs, in cells: half the strip's width, half its thickness, and the round tail that painted and carved ones have. */
-export const CUTOUT = { half: 0.145, thick: 0.05, tail: 0.25 } as const;
+/** Cut-outs, in cells: half the strip's width, half its thickness. */
+export const CUTOUT = { half: 0.145, thick: 0.05 } as const;
 export const creatureThickness = (style: PieceStyle) => style === 'classic' ? 0.2 : isCutout(style) ? CUTOUT.thick / CUTOUT.half : style === 'candy' ? 0.92 : style === 'neon' ? 0.5 : 0.78;
 /** Neon tubes are slimmer than classic arrows, so the glow around them reads as light. */
 export const NEON_RADIUS = 0.105;
-/** The disc at the tail, in cells. */
-export const NEON_TAIL = 0.2;
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const ease = (t: number) => { t = clamp(t); return t * t * (3 - 2 * t); };
 const expressions = ['happy', 'worried', 'curious', 'sleepy', 'blink', 'laugh', 'surprised', 'wink', 'cheeky', 'yawn', 'grumpy', 'sad'] as const;

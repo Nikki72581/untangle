@@ -3,7 +3,7 @@ import { V3, eq, exitLine, toWorld } from './cube';
 import { shopLight } from './gloss';
 import type { ArrowDef } from './level';
 import type { CoverPath } from './cover';
-import { HEAD_PLACEMENT, CANDY_RADIUS, CANDY_TAIL, CUTOUT, isCutout, isRound, NEON_RADIUS, NEON_TAIL, candyHead, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, headGesture, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE, hasFace, shadeSkin, skinTone } from './creatures';
+import { HEAD_PLACEMENT, CANDY_RADIUS, CUTOUT, isCutout, isRound, NEON_RADIUS, candyHead, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, headGesture, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE, hasFace, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, FaceActivity, FaceWeights } from './creatures';
 import { PIECE_SCALE, ARROW_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
 
@@ -60,9 +60,8 @@ function roundedHead(tip: number, half: number, back: number, r: number) {
   return s;
 }
 const cutoutHeadGeo = cutout(roundedHead(0.45, 0.36, -0.1, 0.07));
-const cutoutTailGeo = cutout(new THREE.Shape().absarc(0, 0, CUTOUT.tail, 0, Math.PI * 2, false));
-/** A plain rounded end, for card. */
-const cardTailGeo = cutout(new THREE.Shape().absarc(0, 0, CUTOUT.half, 0, Math.PI * 2, false));
+/** The tail is a plain rounded end, as wide as the strip. */
+const cutoutTailGeo = cutout(new THREE.Shape().absarc(0, 0, CUTOUT.half, 0, Math.PI * 2, false));
 /** How far a neon tube's glass curves in from its outline before it's flat, in cells, and how high. */
 const NEON_RIM = 0.07, NEON_CURVE = 0.036;
 /** A flat glass shape with rounded sides. `aDeep` runs from 0 at its outline to 1 just inside the rim. */
@@ -80,7 +79,13 @@ function glassShape(shape: THREE.Shape) {
   return g;
 }
 const neonHeadGeo = glassShape(roundedHead(0.47, 0.32, -0.08, 0.05));
-const neonTailGeo = glassShape(new THREE.Shape().absarc(0, 0, NEON_TAIL, 0, Math.PI * 2, false));
+/** A rounded end that carries on the tube's own curve and lit rim. */
+const neonTailGeo = (() => {
+  const g = new THREE.SphereGeometry(1, 40, 24), p = g.getAttribute('position'), deep = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) deep[i] = (1 - Math.min(1, Math.hypot(p.getX(i), p.getZ(i)))) * NEON_RADIUS / NEON_RIM;
+  g.setAttribute('aDeep', new THREE.BufferAttribute(deep, 1));
+  return g;
+})();
 const CUTOUT_BEND = 0.34;
 /** The strip's cross-section: flat on top with rounded edges, as [across, up, normal across, normal up]. */
 const CUTOUT_RING = Array.from({ length: 16 }, (_, j) => {
@@ -543,11 +548,10 @@ export class ArrowView {
         }
       }
       if (i === 0) {
-        if (cut || this.style === 'neon') this.tail.scale.setScalar(1);
-        else if (this.style === 'candy') this.tail.scale.set(CANDY_TAIL, CANDY_TAIL * 0.72, CANDY_TAIL);
+        if (cut) this.tail.scale.setScalar(1);
         else this.tail.scale.set(radius, radius * flat, radius);
-        // The tail disc and head sit a hair proud of the strip, so their tops don't flicker into it.
-        this.tail.position.copy(smp.pos).addScaledVector(up, this.style === 'cutout' ? 0.001 : cut || this.style === 'neon' ? 0.006 : 0);
+        // The tail and head sit a hair proud of the strip, so their tops don't flicker into it.
+        this.tail.position.copy(smp.pos).addScaledVector(up, cut ? 0.001 : 0);
         this.tail.quaternion.setFromUnitVectors(UP, up);
       }
     }
@@ -664,7 +668,7 @@ export class ArrowView {
     this.mat.vertexColors = round;
     this.mat.needsUpdate = true;
     applyFinish(this.mat, style);
-    this.tail.geometry = style === 'cutout' ? cardTailGeo : isCutout(style) ? cutoutTailGeo : style === 'neon' ? neonTailGeo : style === 'candy' ? candyTailGeo : sphereGeo;
+    this.tail.geometry = isCutout(style) ? cutoutTailGeo : style === 'neon' ? neonTailGeo : style === 'candy' ? candyTailGeo : sphereGeo;
     this.setSkin(style);
     this.setHalo(style === 'neon');
     this.paint();
@@ -950,7 +954,6 @@ export class ArrowView {
       const path = paths[paths.length - 1];
       path.points.push([p[(a + 1) % 3] + N / 2, p[(a + 2) % 3] + N / 2]);
       if (isCutout(this.style) || this.style === 'candy' || this.style === 'neon') {
-        if (i === 0) path.tail = this.style === 'candy' ? CANDY_TAIL - 0.02 : this.style === 'neon' ? NEON_TAIL : this.style === 'cutout' ? CUTOUT.half : CUTOUT.tail;
         if (i === count) {
           const t = this.sample(Math.max(0, distance - 0.01)).tan, d = [t.x, t.y, t.z];
           path.tip = [d[(a + 1) % 3], d[(a + 2) % 3]];
