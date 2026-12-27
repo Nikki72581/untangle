@@ -78,7 +78,7 @@ export const LOOKS: Record<MaterialId, Look> = {
   // Hedge leaves with a few blossoms.
   garden: { shapes: ['leaf', 'flake', 'flake'], light: ['#a9c787', '#c0d395', '#f2a2b4', '#f0c24f', '#f4e2a6', '#c98ad6'], dark: ['#a9c07f', '#c8d89f', '#e7a3b3', '#e3bf5a', '#efe0b0', '#c49ad0'], ring: ['#7ea85d', '#9ab88a'], motion: LEAVES },
   // Sprinkles.
-  icing: { shapes: ['rod'], light: ['#e2496f', '#3aa6d0', '#f29a2e', '#7d5cc6', '#2fa27a', '#f5a3b8'], dark: ['#d0607e', '#4f9cbd', '#d99440', '#8d74c9', '#46a284', '#c98a9c'], ring: ['#e98aa3', '#c98a9c'], motion: { ...PAPER, size: .13 } },
+  icing: { shapes: ['rod'], light: ['#e3203a', '#f58a1f', '#f3bf1c', '#4fa81f', '#1f7be0', '#7d35c4'], dark: ['#ee4a5e', '#f79a3f', '#f7cf4a', '#74c04a', '#4b9bef', '#a06ade'], ring: ['#f0a94a', '#ffd58a'], motion: { ...PAPER, size: .13 } },
   // Autumn leaves off the woodpile.
   wood: { shapes: ['leaf'], light: ['#e2a33f', '#b4452e', '#d27a4a', '#c98a4b', '#8a5a3c'], dark: ['#d39a45', '#b0553c', '#c97a50', '#b8895a', '#8f6347'], ring: ['#c98a4b', '#c79a6a'], motion: LEAVES },
   // Slow snow.
