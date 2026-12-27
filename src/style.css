@@ -437,8 +437,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .piece-preview i { position: absolute; width: 38px; height: 9px; left: 9px; top: 13px; background: #8fa99a; border-radius: 12px; }
 .piece-preview b { position: absolute; width: 20px; height: 20px; top: 7px; right: 7px; border-radius: 48%; background: #8fa99a; }
 .piece-preview em { position: absolute; right: 9px; top: 11px; width: 9px; height: 5px; border-radius: 50%; background: radial-gradient(circle at 2px 2px, #27332e 0 1.5px, #fff9ec 1.6px 2.5px, transparent 2.6px), radial-gradient(circle at 7px 2px, #27332e 0 1.5px, #fff9ec 1.6px 2.5px, transparent 2.6px); }
-:is(.piece-classic, .piece-cutout, .piece-painted) b { clip-path: polygon(0 0, 100% 50%, 0 100%); border-radius: 0; }
-:is(.piece-classic, .piece-cutout, .piece-painted) em { display: none; }
+:is(.piece-classic, .piece-cutout, .piece-painted, .piece-carved) b { clip-path: polygon(0 0, 100% 50%, 0 100%); border-radius: 0; }
+:is(.piece-classic, .piece-cutout, .piece-painted, .piece-carved) em { display: none; }
 .piece-caterpillar i { height: 13px; top: 11px; -webkit-mask: radial-gradient(circle at 6px 50%, #000 0 6.5px, transparent 7px) 0 0 / 7px 100%; mask: radial-gradient(circle at 6px 50%, #000 0 6.5px, transparent 7px) 0 0 / 7px 100%; }
 .piece-candy i { height: 11px; top: 12px; box-shadow: inset 0 -2px 2px rgba(0, 0, 0, 0.15); background-image: repeating-linear-gradient(-55deg, transparent 0 4px, #fff4e6 4px 7px) !important; }
 .piece-candy b { clip-path: polygon(0 0, 100% 50%, 0 100%); border-radius: 4px; width: 18px; height: 22px; top: 6px; right: 6px; }
@@ -728,15 +728,37 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 :root[data-look='winter'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #9dbdd2; --frame: #f2f9fd; --line: #a5c3d6; }
 :root[data-theme='dark'][data-look='winter'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #2d4d67; --frame: #1b3a54; --line: #385973; }
 :root[data-look='zen'] {
-  --scene-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cg fill='none' stroke='%23b9a888' stroke-opacity='0.35' stroke-width='1'%3E%3Cpath d='M0 6C50 -2 150 14 200 6'/%3E%3Cpath d='M0 18C50 10 150 26 200 18'/%3E%3Cpath d='M0 30C50 22 150 38 200 30'/%3E%3Cpath d='M0 42C50 34 150 50 200 42'/%3E%3Cpath d='M0 54C50 46 150 62 200 54'/%3E%3Cpath d='M0 66C50 58 150 74 200 66'/%3E%3Cpath d='M0 78C50 70 150 86 200 78'/%3E%3Cpath d='M0 90C50 82 150 98 200 90'/%3E%3Cpath d='M0 102C50 94 150 110 200 102'/%3E%3Cpath d='M0 114C50 106 150 122 200 114'/%3E%3Cpath d='M0 126C50 118 150 134 200 126'/%3E%3Cpath d='M0 138C50 130 150 146 200 138'/%3E%3Cpath d='M0 150C50 142 150 158 200 150'/%3E%3Cpath d='M0 162C50 154 150 170 200 162'/%3E%3Cpath d='M0 174C50 166 150 182 200 174'/%3E%3Cpath d='M0 186C50 178 150 194 200 186'/%3E%3Cpath d='M0 198C50 190 150 206 200 198'/%3E%3C/g%3E%3C/svg%3E");
-  --scene-top: #f5f0e6;
-  --scene-bottom: #e9e1d2;
+  /* A quiet plaster wall: the shadow of bamboo above, as in Pour, and sand raked into waves below. */
+  --scene-art: url('/art/zen/ripples.webp') center bottom calc(env(safe-area-inset-bottom) + 4%) / 100% min(28%, 260px) no-repeat,
+    radial-gradient(ellipse at 66% 18%, rgba(255,250,240,.6), transparent 60%);
+  --scene-top: #efe0cc;
+  --scene-bottom: #e4d2ba;
+  --leaf-shade: rgba(104,76,48,.2);
 }
 :root[data-theme='dark'][data-look='zen'] {
-  --scene-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cg fill='none' stroke='%238f8572' stroke-opacity='0.3' stroke-width='1'%3E%3Cpath d='M0 6C50 -2 150 14 200 6'/%3E%3Cpath d='M0 18C50 10 150 26 200 18'/%3E%3Cpath d='M0 30C50 22 150 38 200 30'/%3E%3Cpath d='M0 42C50 34 150 50 200 42'/%3E%3Cpath d='M0 54C50 46 150 62 200 54'/%3E%3Cpath d='M0 66C50 58 150 74 200 66'/%3E%3Cpath d='M0 78C50 70 150 86 200 78'/%3E%3Cpath d='M0 90C50 82 150 98 200 90'/%3E%3Cpath d='M0 102C50 94 150 110 200 102'/%3E%3Cpath d='M0 114C50 106 150 122 200 114'/%3E%3Cpath d='M0 126C50 118 150 134 200 126'/%3E%3Cpath d='M0 138C50 130 150 146 200 138'/%3E%3Cpath d='M0 150C50 142 150 158 200 150'/%3E%3Cpath d='M0 162C50 154 150 170 200 162'/%3E%3Cpath d='M0 174C50 166 150 182 200 174'/%3E%3Cpath d='M0 186C50 178 150 194 200 186'/%3E%3Cpath d='M0 198C50 190 150 206 200 198'/%3E%3C/g%3E%3C/svg%3E");
-  --scene-top: #24221f;
-  --scene-bottom: #1a1917;
+  --scene-art: url('/art/zen/ripples.webp') center bottom calc(env(safe-area-inset-bottom) + 4%) / 100% min(28%, 260px) no-repeat,
+    radial-gradient(ellipse at 50% 46%, rgba(150,138,120,.14), transparent 58%);
+  --scene-top: #34302c;
+  --scene-bottom: #23201d;
+  --leaf-shade: rgba(176,154,124,.14);
 }
+:root[data-look='zen'] .card { isolation: isolate; }
+:root[data-look='zen'] .card::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: min(70%, 44dvh);
+  aspect-ratio: 1;
+  transform: scaleX(-1);
+  background: var(--leaf-shade);
+  -webkit-mask: url('/art/zen/bamboo-shadow.webp') 0 0 / 100% 100% no-repeat;
+  mask: url('/art/zen/bamboo-shadow.webp') 0 0 / 100% 100% no-repeat;
+  pointer-events: none;
+}
+:root[data-look='zen'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #d0bba0; --frame: #faf2e6; --line: #d1bda3; }
+:root[data-theme='dark'][data-look='zen'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #56504a; --frame: #403b36; --line: #605952; }
 :root[data-look='neon'] {
   /* Pale glass with two faint coloured glows, as if a sign were lit in daylight. */
   --scene-art: radial-gradient(ellipse 60% 38% at 12% 18%, rgba(255, 61, 154, 0.10), transparent 70%),

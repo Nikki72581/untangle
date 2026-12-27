@@ -42,7 +42,7 @@ The cube's grid grows with the arrow count while the cube stays the same size on
 **Play modes:** Challenge keeps the original rules. Zen offers the same puzzles without lost hearts or undo limits. Switch modes from the menu; each has separate saved progress and the last-used mode is remembered. New game and Restart apply only to the selected mode. A skippable guided introduction appears for first-time players on level 1. Open How to Play → Guide Me to repeat it on the current puzzle without resetting progress.
 
 **Settings:**
-- **Theme** — one choice sets the whole look: the puzzle pieces, the cube's surface, the scenery behind the cube and its default colours. Classic Paper (felt arrows on a school notebook), Caterpillar Garden (caterpillars on a leafy hedge, with a background of leaves), Candy Shop (rainbow candy ropes on cream icing), Woodland Cabin (painted arrows on maple or walnut), Winter Frost (painted arrows on a block of ice) and Zen Stone (stone, raked-sand backdrop). Themes live in `src/themes.ts`; the backdrops are at the end of `src/style.css`.
+- **Theme** — one choice sets the whole look: the puzzle pieces, the cube's surface, the scenery behind the cube and its default colours. Classic Paper (felt arrows on a school notebook), Caterpillar Garden (caterpillars on a leafy hedge, with a background of leaves), Candy Shop (rainbow candy ropes on cream icing), Woodland Cabin (painted arrows on maple or walnut), Winter Frost (painted arrows on a block of ice) and Zen Stone (carved arrows on sandstone or basalt, raked-sand backdrop). Themes live in `src/themes.ts`; the backdrops are at the end of `src/style.css`.
 - **Display** — Appearance (Auto / Light / Dark, works with every theme), Grid on cube (on / off), and Piece colors: *Match theme* (default) or a fixed palette, including High Contrast, which stays distinct for colorblind players. Palettes live in `src/palettes.ts`.
 - **Feedback** — sound, haptics and ambient effects.
 
@@ -115,6 +115,8 @@ Candy Shop is cream fondant with rainbow candy: ropes with one cream stripe (dra
 Woodland Cabin is a block of honey maple by day and walnut by night, with grooves for the grid and arrows in smooth painted wood (the `painted` piece style, the same shape as Classic Paper's felt). The boards and grain are in `public/art/cabin`, drawn by `docs/art/wood.py`; the maple branch's shadow is the one from Pour.
 
 Winter Frost is a block of ice (the `ice` finish in `src/cover.ts`): a cloudy inside that shifts as the cube turns, as if it were below the surface, with white frost growing in from the corners and the grid etched on top. The pictures are in `public/art/winter`, drawn by `docs/art/ice.py`; the snowflakes behind are Pour's. The arrows are the painted ones from Woodland Cabin.
+
+Zen Stone is sandstone by day and basalt by night, with grooves for the grid and arrows carved from flecked stone (the `carved` piece style). The stone, its grit and the raked sand behind are in `public/art/zen`, drawn by `docs/art/stone.py`; the bamboo's shadow is the one from Pour.
 
 ## Daily puzzles and progress
 
