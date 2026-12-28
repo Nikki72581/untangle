@@ -48,3 +48,66 @@
   // The puzzle is already in its place when the game opens. After that it glides.
   setTimeout(() => { root.dataset.menuMoves = ''; }, 400);
 })();
+
+/* Signs drawn over the pictures in How to play: dark with a pale edge, so they show on every theme. Each picture is
+ * 300 by 250, whatever its real size, and `HowSign.on(canvas)` gives a drawing context that is set up for that. */
+window.HowSign = (() => {
+  'use strict';
+  const INK = '#23282d', PALE = '#fffdf8', TAU = Math.PI * 2;
+  function twice(c, draw, width) {
+    c.save();
+    c.lineCap = c.lineJoin = 'round';
+    c.strokeStyle = PALE; c.lineWidth = width + 5; draw();
+    c.strokeStyle = INK; c.lineWidth = width; draw();
+    c.restore();
+  }
+  const disc = (c, x, y, r) => {
+    c.fillStyle = INK; c.strokeStyle = PALE; c.lineWidth = 3;
+    c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.stroke();
+  };
+  const head = (c, x, y, a, s = 14) => {
+    c.beginPath(); c.moveTo(x - s * Math.cos(a - 0.62), y - s * Math.sin(a - 0.62)); c.lineTo(x, y); c.lineTo(x - s * Math.cos(a + 0.62), y - s * Math.sin(a + 0.62)); c.stroke();
+  };
+  return {
+    on(canvas) {
+      const c = canvas.getContext('2d');
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
+      c.setTransform(canvas.width / 300, 0, 0, canvas.height / 250, 0, 0);
+      return c;
+    },
+    /** A double-headed arrow curving under something that can be turned. */
+    turn(c, y = 155) {
+      const a = Math.PI * 0.16, rx = 120, ry = 75;
+      twice(c, () => {
+        c.beginPath(); c.ellipse(150, y, rx, ry, 0, Math.PI - a, a, true); c.stroke();
+        for (const s of [-1, 1]) {
+          const px = 150 + s * rx * Math.cos(a), py = y + ry * Math.sin(a);
+          c.beginPath(); c.moveTo(px - s * 15, py - 3); c.lineTo(px, py); c.lineTo(px + s, py + 16); c.stroke();
+        }
+      }, 6);
+    },
+    /** Where to tap: a fingertip's ring. */
+    touch(c, x, y) {
+      c.save(); c.fillStyle = 'rgba(255,253,248,.55)'; c.beginPath(); c.arc(x, y, 17, 0, TAU); c.fill(); c.restore();
+      twice(c, () => { c.beginPath(); c.arc(x, y, 17, 0, TAU); c.stroke(); }, 4);
+    },
+    /** An arrow from one place to another, bowed by `bend`. */
+    arrow(c, x0, y0, x1, y1, bend = 0) {
+      const mx = (x0 + x1) / 2 + (y1 - y0) * bend, my = (y0 + y1) / 2 - (x1 - x0) * bend;
+      twice(c, () => { c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(mx, my, x1, y1); c.stroke(); head(c, x1, y1, Math.atan2(y1 - my, x1 - mx)); }, 6);
+    },
+    /** A number in a dot: which comes first. */
+    badge(c, text, x, y) {
+      c.save(); disc(c, x, y, 17);
+      c.fillStyle = PALE; c.font = '700 21px "Cozy Manrope", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x, y + 1);
+      c.restore();
+    },
+    /** A tick or a cross in a dot. */
+    mark(c, yes, x, y) {
+      c.save(); disc(c, x, y, 17);
+      c.strokeStyle = PALE; c.lineWidth = 4; c.lineCap = c.lineJoin = 'round'; c.beginPath();
+      if (yes) { c.moveTo(x - 7, y + 1); c.lineTo(x - 2, y + 6); c.lineTo(x + 8, y - 6); } else { c.moveTo(x - 6, y - 6); c.lineTo(x + 6, y + 6); c.moveTo(x + 6, y - 6); c.lineTo(x - 6, y + 6); }
+      c.stroke(); c.restore();
+    },
+  };
+})();
