@@ -917,8 +917,9 @@ class Game {
     }
     const started = this.history.length > 0 || this.hinted || this.undosLeft < this.maxUndos;
     const pct = Math.round((this.removed.size / this.level.arrows.length) * 100);
-    $('mContinueLabel').textContent = started ? 'CONTINUE' : 'PLAY';
-    $('mContinueSub').textContent = started ? `${this.levelLabel()} · ${pct}%` : this.levelLabel();
+    $('mContinueLabel').textContent = started ? 'Continue' : 'Play';
+    const label = sentence(this.levelLabel());
+    $('mContinueSub').textContent = started ? `${label} · ${pct}%` : label;
     const daily = this.mode === 'daily';
     const complete = this.dailyComplete();
     $('mRestart').hidden = !started || complete;
@@ -932,7 +933,7 @@ class Game {
     $<HTMLButtonElement>('mContinue').disabled = complete;
     $<HTMLButtonElement>('guideStart').disabled = complete;
     if (complete) {
-      $('mContinueLabel').textContent = 'COMPLETED';
+      $('mContinueLabel').textContent = 'Completed';
       $('mContinueSub').textContent = `Next puzzle at ${nextDailyTime()}`;
     }
     document.querySelectorAll<HTMLButtonElement>('#modePicker button').forEach((b) => {
@@ -940,7 +941,7 @@ class Game {
       b.classList.toggle('on', active);
       b.setAttribute('aria-pressed', String(active));
     });
-    $('modeDescription').textContent = late ? `${dayName(this.dailyDay)} · Yesterday's puzzle is still open. It counts for its own day.` : daily ? `${dayName(this.dailyDay)} · One shared puzzle a day. The next one arrives at ${nextDailyTime()}.` : practice ? 'Choose a difficulty. Each tier saves separately and banks its own bonus hearts.' : this.mode === 'zen' ? 'No lives to lose. No limits on undo.' : 'Three hearts and three undos per level. No blocked taps and no hints earns a bonus heart.';
+    $('modeDescription').textContent = late ? `${dayName(this.dailyDay)} · Yesterday's puzzle is still open. It counts for its own day.` : daily ? `${dayName(this.dailyDay)} · One shared puzzle a day. The next one arrives at ${nextDailyTime()}.` : practice ? 'Choose a difficulty. Each tier saves separately and banks its own bonus hearts.' : this.mode === 'zen' ? 'No lives to lose. No limits on undo.' : 'Three hearts and three undos per level. Play it perfectly to earn a bonus heart.';
     $('menu').hidden = false;
     this.showPane('menuMain');
   }
