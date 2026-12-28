@@ -1,6 +1,8 @@
 /* The menu screen (see menu.js). This file is the same in all five games: change one, copy it to the others. */
 
 /* ---------- Colors: the menu takes the theme's own ---------- */
+:root .menu { --ch-action: #285b53; --ch-on-action: #fffdf7; }
+:root[data-theme='dark'] .menu { --ch-action: #b8ddce; --ch-on-action: #142c35; }
 :root[data-look='garden'] .menu { --ink: #243023; --muted: #465440; --line: #b4c1a6; --btn-line: #93a485; --frame: #f3f6e9; --ch-action: #3c6327; --ch-on-action: #f8ffe9; --accent: #3c6327; }
 :root[data-theme='dark'][data-look='garden'] .menu { --ink: #f1f0df; --muted: #c1c9b5; --line: #4c6348; --btn-line: #6e845e; --frame: #263d27; --ch-action: #b9da97; --ch-on-action: #17280f; --accent: #b9da97; }
 :root[data-look='cabin'] .menu { --ink: #2a1c12; --muted: #513a27; --line: #c3a582; --btn-line: #b0906c; --frame: #fbf2e4; --ch-action: #6b4024; --ch-on-action: #fff6e6; --accent: #6b4024; }
@@ -17,17 +19,23 @@
 :root[data-theme='dark'][data-look='twilight'] .menu { --ink: #f4f3fb; --muted: #c2c8e4; --line: #3c4780; --btn-line: #6470a8; --frame: #252f62; --ch-action: #bcc6f7; --ch-on-action: #131a3e; --accent: #bcc6f7; }
 .menu { color: var(--ink); --menu-face: color-mix(in srgb, var(--frame) 78%, transparent); }
 
+.menu .menu-btn.primary, .menu .seg button.on { background: var(--ch-action); border-color: var(--ch-action); color: var(--ch-on-action); }
+.menu .menu-btn.primary small { color: var(--ch-on-action); }
+
+/* A heading takes the focus when its pane opens, for screen readers. It isn't a button, so it needs no ring. */
+.menu [tabindex='-1']:focus { outline: none; }
+
 /* ---------- What's behind it ---------- */
 /* The theme's scenery, with nothing of the game but the puzzle. */
 .menu { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-:root[data-menu] :is(.top, .progress, .hint, .guide, .tools), :root[data-menu] .stage > :not(canvas, .menu-keep), :root[data-menu='pane'] .stage { visibility: hidden; }
+:root[data-menu] :is(.top, .progress, .hint, .guide, .tools, .tap-mode), :root[data-menu] .stage > :not(canvas, .menu-keep), :root[data-menu='pane'] .stage, :root[data-menu='main'] .stage[data-art='none'] { visibility: hidden; }
 .stage { transform-origin: 50% 50%; }
 :root[data-menu-moves] .stage { transition: transform 0.6s cubic-bezier(0.3, 0.9, 0.3, 1); }
 :root[data-menu-moves][data-menu='pane'] .stage { transition: none; }
 :root[data-menu='pane'] .menu { background: color-mix(in srgb, var(--scene-top, var(--paper)) 78%, transparent); }
 .menu .pane-bar { background: linear-gradient(var(--scene-top, var(--paper)) 78%, transparent); }
 .menu .calendar-day:not(.complete) { background: color-mix(in srgb, var(--btn-line) 32%, transparent); color: var(--ink); }
-.menu-pane:not(#menuMain) { width: min(340px, 100%); padding: 4px 5px; } /* room for the focus ring */
+.menu-pane:not(#menuMain, .wide) { width: min(340px, 100%); padding: 4px 5px; } /* room for the focus ring */
 
 /* ---------- The main menu ---------- */
 #menuMain:not([hidden]) { width: 100%; height: 100%; max-width: 640px; padding: 1px 5px; overflow-x: hidden; }
@@ -37,6 +45,8 @@
 .menu .menu-title { margin: 0; font-size: 40px; line-height: 1.05; }
 .menu .menu-tag { margin-top: 5px; font-size: 15px; }
 .menu .mode-picker { width: 100%; margin-top: 16px; padding: 3px; grid-template-columns: repeat(4, auto); justify-content: space-between; background: var(--menu-face); border-width: 1px; }
+/* Three modes (Sandfall) fit on one line, even with large text. */
+:root .menu .mode-picker:not(:has(button:nth-child(4))) { grid-template-columns: repeat(3, 1fr); width: 100%; }
 .menu .mode-picker button { color: var(--ink); font-size: 14px; }
 .menu .mode-picker button.on { color: var(--ch-on-action); }
 .menu .mode-description { min-height: 2.7em; margin-top: 10px; font-size: 14px; line-height: 1.35; text-wrap: balance; }
@@ -48,6 +58,8 @@
 .menu-body .menu-row { display: flex; gap: 10px; }
 .menu-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; }
 .menu-tiles .menu-btn { min-height: 72px; padding: 11px 4px 9px; border-radius: 16px; gap: 5px; font-size: 14px; font-weight: 600; }
+.menu-tiles.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* Sandfall has one more: the picture sits beside the words */
+.menu-tiles.four .menu-btn { min-height: 48px; padding: 6px 8px; flex-direction: row; gap: 8px; }
 .menu-tiles svg { width: 22px; height: 22px; flex: none; }
 
 /* The way to the other games. The app changes its words and where it goes, so the arrow is drawn here. */
@@ -71,7 +83,7 @@
   .menu-tiles .menu-btn { min-height: 62px; padding-block: 8px 6px; gap: 3px; }
   .menu-body .menu-reset { min-height: 40px; }
 }
-@media (max-height: 580px) { .menu-hero { min-height: 116px; } }
+@media (max-height: 700px) { .menu-hero { min-height: 116px; } }
 @media (max-width: 350px) { .menu .mode-picker button { font-size: 13px; padding-inline: 7px; } }
 /* A phone on its side: the puzzle on the left, everything else on the right. */
 @media (min-width: 560px) and (max-height: 560px) {

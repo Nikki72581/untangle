@@ -4,8 +4,11 @@
  * (.menu-hero), and it settles back into place when play starts. The other panes (Settings, How to play...) hide it.
  *
  * <html data-menu> says what's open: "main", "pane", or nothing during play.
- * <section id="stage" data-art="0.85"> says how much of the stage's shorter side the puzzle fills. data-art="1 0.6"
- * gives width and height separately, for a puzzle that isn't square, as shares of the stage's own width and height.
+ * On <section id="stage">, one of these says what to show:
+ *   data-art="0.85"           the middle of the stage: how much of its shorter side the puzzle fills
+ *   data-focus="x y w h"      one part of the stage, in pixels. The game sets it each time it lays out its board.
+ *                             With data-cut, the rest is hidden.
+ *   data-art="none"           nothing: the game has its own picture inside .menu-hero
  */
 (() => {
   'use strict';
@@ -20,12 +23,14 @@
     return { x, y, w: el.offsetWidth, h: el.offsetHeight };
   }
   function place() {
-    if (root.dataset.menu !== 'main') { stage.style.transform = ''; return; }
-    const s = box(stage), to = box(hero), art = (stage.dataset.art || '0.85').split(' ').map(Number);
-    const w = art.length > 1 ? s.w * art[0] : Math.min(s.w, s.h) * art[0], h = art.length > 1 ? s.h * art[1] : w;
+    if (root.dataset.menu !== 'main' || stage.dataset.art === 'none') { stage.style.transform = stage.style.clipPath = ''; return; }
+    const s = box(stage), to = box(hero), side = Math.min(s.w, s.h) * (Number(stage.dataset.art) || 0.85);
+    const [fx, fy, w, h] = stage.dataset.focus ? stage.dataset.focus.split(' ').map(Number) : [(s.w - side) / 2, (s.h - side) / 2, side, side];
     if (!s.w || !s.h || !to.h) return;
     const k = Math.min(1, to.w / w, to.h / h);
-    const x = to.x + to.w / 2 - (s.x + s.w / 2), y = to.y - main.scrollTop + to.h / 2 - (s.y + s.h / 2);
+    // It scales around the stage's own middle, so first find how far the shown part is from there.
+    const x = to.x + to.w / 2 - (s.x + s.w / 2) - (fx + w / 2 - s.w / 2) * k, y = to.y - main.scrollTop + to.h / 2 - (s.y + s.h / 2) - (fy + h / 2 - s.h / 2) * k;
+    stage.style.clipPath = 'cut' in stage.dataset ? `inset(${fy}px ${s.w - fx - w}px ${s.h - fy - h}px ${fx}px)` : '';
     stage.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${k.toFixed(4)})`;
   }
   function sync() {
@@ -35,6 +40,7 @@
   }
   const seen = new MutationObserver(sync);
   for (const el of [menu, main]) seen.observe(el, { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(place).observe(stage, { attributes: true, attributeFilter: ['data-focus'] });
   const sized = new ResizeObserver(place);
   for (const el of [stage, hero]) sized.observe(el);
   main.addEventListener('scroll', place, { passive: true });
