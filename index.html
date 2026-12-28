@@ -19,6 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/more-games.css" />
+    <link rel="stylesheet" href="/src/menu.css" />
     <!-- Old address → new address, with the player's progress. Must run before anything reads the saves. -->
     <script src="/move-home.js?v=1"></script>
     <script>
@@ -74,7 +75,7 @@
         <button type="button" class="guide-skip" id="guideSkip">Skip</button>
       </aside>
 
-      <section class="stage" id="stage">
+      <section class="stage" id="stage" data-art="0.85">
         <canvas id="scene" tabindex="0" role="application" aria-label="Puzzle cube. N and P move between the pieces facing you, Enter slides one off, the arrow keys turn the cube."></canvas>
         <span class="key-ring" id="keyRing" aria-hidden="true" hidden></span>
         <button class="icon-btn undo-btn" id="undoBtn" aria-label="Undo the last move" title="Undo">
@@ -92,29 +93,31 @@
       <!-- Menu: the title screen at launch, and the pause screen during play -->
       <section class="menu" id="menu" hidden>
         <div class="menu-pane" id="menuMain">
-          <img class="menu-logo" src="/icons/icon.svg" alt="" />
-          <h2 class="menu-title">Untangle</h2>
-          <p class="menu-tag">A calm arrow puzzle</p>
-          <div class="seg mode-picker" id="modePicker" role="group" aria-label="Game mode">
-            <button type="button" data-mode="challenge" aria-pressed="true">Challenge</button><button type="button" data-mode="zen" aria-pressed="false">Zen</button><button type="button" data-mode="daily" aria-pressed="false">Daily</button><button type="button" data-mode="practice" aria-pressed="false">Practice</button>
-          </div>
-          <p class="mode-description" id="modeDescription">Three hearts and three undos per level.</p>
-          <label class="practice-picker" id="practicePicker" hidden>Difficulty
-            <select id="practiceTier"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="expert">Expert</option><option value="extreme">Extreme</option></select>
-          </label>
-          <div class="menu-buttons">
-            <button class="menu-btn primary" id="mContinue"><span id="mContinueLabel">Continue</span><small id="mContinueSub"></small></button>
-            <button class="menu-btn" id="mStats">My progress</button>
-            <button class="menu-btn" id="mHelp">How to play</button>
-            <button class="menu-btn" id="mSettings">Settings</button>
-            <div class="menu-row">
-              <button class="menu-btn small" id="mGames">More games</button>
-              <!-- Shown only when the game can be installed and isn't already -->
-              <button class="menu-btn small" id="installBtn" hidden>Install app</button>
+          <button class="menu-btn menu-all" id="mGames">All games</button>
+          <div class="menu-hero" aria-hidden="true"></div>
+          <div class="menu-body">
+            <h2 class="menu-title">Untangle</h2>
+            <p class="menu-tag">A calm arrow puzzle</p>
+            <div class="seg mode-picker" id="modePicker" role="group" aria-label="Game mode">
+              <button type="button" data-mode="challenge" aria-pressed="true">Challenge</button><button type="button" data-mode="zen" aria-pressed="false">Zen</button><button type="button" data-mode="daily" aria-pressed="false">Daily</button><button type="button" data-mode="practice" aria-pressed="false">Practice</button>
             </div>
-            <div class="menu-row menu-reset">
-              <button class="menu-btn quiet" id="mRestart">Restart level</button>
-              <button class="menu-btn quiet" id="mNew">New game</button>
+            <p class="mode-description" id="modeDescription">Three hearts and three undos per level.</p>
+            <label class="practice-picker" id="practicePicker" hidden>Difficulty
+              <select id="practiceTier"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="expert">Expert</option><option value="extreme">Extreme</option></select>
+            </label>
+            <div class="menu-buttons">
+              <button class="menu-btn primary" id="mContinue"><span id="mContinueLabel">Continue</span><small id="mContinueSub"></small></button>
+              <div class="menu-tiles">
+                <button class="menu-btn" id="mStats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-8M12 20V4M19 20v-5"/></svg><span>Progress</span></button>
+                <button class="menu-btn" id="mHelp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.8M12 16.6v.1"/></svg><span>How to play</span></button>
+                <button class="menu-btn" id="mSettings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Settings</span></button>
+              </div>
+              <div class="menu-row menu-reset">
+                <button class="menu-btn quiet" id="mRestart">Restart level</button>
+                <button class="menu-btn quiet" id="mNew">New game</button>
+                <!-- Shown only when the game can be installed and isn't already -->
+                <button class="menu-btn quiet" id="installBtn" hidden>Install app</button>
+              </div>
             </div>
           </div>
         </div>
@@ -216,7 +219,7 @@
 
         <!-- Links to the sibling games. Keep this list the same in all five games. -->
         <div class="menu-pane" id="menuGames" hidden>
-          <p class="menu-eyebrow">More games</p>
+          <p class="menu-eyebrow">All games</p>
           <div class="games">
             <a class="game-link" href="https://sandfall.cozyhillgames.com/">
               <img src="/icons/games/sandfall.svg" alt="" />
@@ -282,6 +285,7 @@
     </div>
 
     <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/menu.js"></script>
     <script type="module" src="/src/more-games.js"></script>
     <script type="module" src="/src/account.js"></script>
   </body>

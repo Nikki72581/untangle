@@ -241,10 +241,6 @@ h1 {
   display: flex; flex-direction: column; align-items: center; text-align: center;
   animation: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.menu-logo {
-  width: 76px; height: 76px; border-radius: 18px; margin-bottom: 16px;
-  box-shadow: 0 10px 26px rgba(70, 50, 30, 0.22), 0 0 0 1px var(--line);
-}
 .menu-title { font-weight: 600; font-size: 34px; letter-spacing: 0.3em; margin-right: -0.3em; line-height: 1.1; }
 .menu-tag, .menu-eyebrow { font-size: 11px; letter-spacing: 0.18em; color: var(--muted); font-weight: 700; margin-top: 6px; }
 .menu-eyebrow { margin: 0 0 14px; font-size: 12px; }
@@ -359,7 +355,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   .guide { margin-top: 6px; padding: 7px 9px; }
   .guide p { font-size: 13px; }
   .guide h2 { font-size: 15px; }
-  .menu-logo { width: 52px; height: 52px; margin-bottom: 9px; }
 }
 
 /* Daily puzzle and local progress dashboard. */

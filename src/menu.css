@@ -1,0 +1,88 @@
+/* The menu screen (see menu.js). This file is the same in all five games: change one, copy it to the others. */
+
+/* ---------- Colors: the menu takes the theme's own ---------- */
+:root[data-look='garden'] .menu { --ink: #243023; --muted: #465440; --line: #b4c1a6; --btn-line: #93a485; --frame: #f3f6e9; --ch-action: #3c6327; --ch-on-action: #f8ffe9; --accent: #3c6327; }
+:root[data-theme='dark'][data-look='garden'] .menu { --ink: #f1f0df; --muted: #c1c9b5; --line: #4c6348; --btn-line: #6e845e; --frame: #263d27; --ch-action: #b9da97; --ch-on-action: #17280f; --accent: #b9da97; }
+:root[data-look='cabin'] .menu { --ink: #2a1c12; --muted: #513a27; --line: #c3a582; --btn-line: #b0906c; --frame: #fbf2e4; --ch-action: #6b4024; --ch-on-action: #fff6e6; --accent: #6b4024; }
+:root[data-theme='dark'][data-look='cabin'] .menu { --ink: #f6e8d3; --muted: #cdb497; --line: #5c4330; --btn-line: #80624a; --frame: #38251a; --ch-action: #e6b985; --ch-on-action: #2a1a11; --accent: #e6b985; }
+:root[data-look='candy'] .menu { --ink: #35212f; --muted: #604656; --line: #e2c3cf; --btn-line: #cfa1b6; --frame: #fffafc; --ch-action: #8b3a78; --ch-on-action: #fff6fb; --accent: #8b3a78; }
+:root[data-theme='dark'][data-look='candy'] .menu { --ink: #f8f1f6; --muted: #c9c7e4; --line: #3b4680; --btn-line: #6a70ae; --frame: #262b5e; --ch-action: #f4b8d3; --ch-on-action: #2b1840; --accent: #f4b8d3; }
+:root[data-look='winter'] .menu { --ink: #10222f; --muted: #334d5e; --line: #9dbdd2; --btn-line: #7ea4be; --frame: #f6fbfe; --ch-action: #23597c; --ch-on-action: #f4fbff; --accent: #23597c; }
+:root[data-theme='dark'][data-look='winter'] .menu { --ink: #eef7fd; --muted: #b7cfe0; --line: #34566f; --btn-line: #5d86a3; --frame: #193850; --ch-action: #a9d8f0; --ch-on-action: #0c2033; --accent: #a9d8f0; }
+:root[data-look='zen'] .menu { --ink: #2a221a; --muted: #514434; --line: #bfa98c; --btn-line: #a9927a; --frame: #fbf5ea; --ch-action: #4d4337; --ch-on-action: #fbf4e8; --accent: #4d4337; }
+:root[data-theme='dark'][data-look='zen'] .menu { --ink: #f5ebdb; --muted: #cbbca6; --line: #5c4f40; --btn-line: #82725e; --frame: #393027; --ch-action: #ddceb3; --ch-on-action: #2a221a; --accent: #ddceb3; }
+:root[data-look='neon'] .menu { --ink: #1b1636; --muted: #453f66; --line: #c3b7e4; --btn-line: #9d8bd0; --frame: #fcfaff; --ch-action: #5b2fb3; --ch-on-action: #fbf8ff; --accent: #5b2fb3; }
+:root[data-theme='dark'][data-look='neon'] .menu { --ink: #f3efff; --muted: #b9b2dc; --line: #37305f; --btn-line: #6a5cae; --frame: #1c1638; --ch-action: #dba6ff; --ch-on-action: #1b0b33; --accent: #dba6ff; }
+:root[data-look='twilight'] .menu { --ink: #1f2438; --muted: #3e4259; --line: #abaecb; --btn-line: #9a9dbd; --frame: #f7f6fb; --ch-action: #3f4b8e; --ch-on-action: #f7f7ff; --accent: #3f4b8e; }
+:root[data-theme='dark'][data-look='twilight'] .menu { --ink: #f4f3fb; --muted: #c2c8e4; --line: #3c4780; --btn-line: #6470a8; --frame: #252f62; --ch-action: #bcc6f7; --ch-on-action: #131a3e; --accent: #bcc6f7; }
+.menu { color: var(--ink); --menu-face: color-mix(in srgb, var(--frame) 78%, transparent); }
+
+/* ---------- What's behind it ---------- */
+/* The theme's scenery, with nothing of the game but the puzzle. */
+.menu { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root[data-menu] :is(.top, .progress, .hint, .guide, .tools), :root[data-menu] .stage > :not(canvas, .menu-keep), :root[data-menu='pane'] .stage { visibility: hidden; }
+.stage { transform-origin: 50% 50%; }
+:root[data-menu-moves] .stage { transition: transform 0.6s cubic-bezier(0.3, 0.9, 0.3, 1); }
+:root[data-menu-moves][data-menu='pane'] .stage { transition: none; }
+:root[data-menu='pane'] .menu { background: color-mix(in srgb, var(--scene-top, var(--paper)) 78%, transparent); }
+.menu .pane-bar { background: linear-gradient(var(--scene-top, var(--paper)) 78%, transparent); }
+.menu .calendar-day:not(.complete) { background: color-mix(in srgb, var(--btn-line) 32%, transparent); color: var(--ink); }
+.menu-pane:not(#menuMain) { width: min(340px, 100%); padding: 4px 5px; } /* room for the focus ring */
+
+/* ---------- The main menu ---------- */
+#menuMain:not([hidden]) { width: 100%; height: 100%; max-width: 640px; padding: 1px 5px; overflow-x: hidden; }
+.menu:has(#menuMain:not([hidden])) { padding: calc(14px + env(safe-area-inset-top)) 15px calc(14px + env(safe-area-inset-bottom)); }
+.menu-hero { flex: 1 1 0; min-height: 132px; width: 100%; margin: 2px 0 12px; pointer-events: none; }
+.menu-body { flex: none; width: min(344px, 100%); display: flex; flex-direction: column; align-items: center; }
+.menu .menu-title { margin: 0; font-size: 40px; line-height: 1.05; }
+.menu .menu-tag { margin-top: 5px; font-size: 15px; }
+.menu .mode-picker { width: 100%; margin-top: 16px; padding: 3px; grid-template-columns: repeat(4, auto); justify-content: space-between; background: var(--menu-face); border-width: 1px; }
+.menu .mode-picker button { color: var(--ink); font-size: 14px; }
+.menu .mode-picker button.on { color: var(--ch-on-action); }
+.menu .mode-description { min-height: 2.7em; margin-top: 10px; font-size: 14px; line-height: 1.35; text-wrap: balance; }
+.menu-body .menu-buttons { margin-top: 10px; gap: 10px; }
+.menu-body .menu-btn { background: var(--menu-face); border-width: 1px; }
+.menu-body .menu-btn.primary { min-height: 64px; border-radius: 18px; font-size: 19px; background: var(--ch-action); border-color: var(--ch-action); box-shadow: 0 6px 16px -7px rgba(0, 0, 0, 0.55); }
+.menu-body .menu-btn.primary small { font-size: 14px; }
+.menu-body .menu-btn.quiet { background: none; border-color: transparent; font-size: 14px; }
+.menu-body .menu-row { display: flex; gap: 10px; }
+.menu-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.menu-tiles .menu-btn { min-height: 72px; padding: 11px 4px 9px; border-radius: 16px; gap: 5px; font-size: 14px; font-weight: 600; }
+.menu-tiles svg { width: 22px; height: 22px; flex: none; }
+
+/* The way to the other games. The app changes its words and where it goes, so the arrow is drawn here. */
+#mGames.menu-all {
+  align-self: flex-start; flex: none; display: flex; flex-direction: row; align-items: center; gap: 3px; min-height: 44px; padding: 8px 16px 8px 9px;
+  border: 1px solid var(--btn-line); border-radius: 999px; background: var(--menu-face); font-size: 15px; font-weight: 600; letter-spacing: 0;
+}
+#mGames.menu-all::before {
+  content: ''; width: 20px; height: 20px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 6l-6 6 6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 6l-6 6 6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* ---------- Other sizes ---------- */
+@media (max-height: 740px) {
+  .menu-hero { margin-bottom: 6px; }
+  .menu .menu-title { font-size: 33px; }
+  .menu .mode-picker { margin-top: 10px; }
+  .menu .mode-description { margin-top: 7px; }
+  .menu-body .menu-btn.primary { min-height: 56px; padding-block: 8px; }
+  .menu-tiles .menu-btn { min-height: 62px; padding-block: 8px 6px; gap: 3px; }
+  .menu-body .menu-reset { min-height: 40px; }
+}
+@media (max-height: 580px) { .menu-hero { min-height: 116px; } }
+@media (max-width: 350px) { .menu .mode-picker button { font-size: 13px; padding-inline: 7px; } }
+/* A phone on its side: the puzzle on the left, everything else on the right. */
+@media (min-width: 560px) and (max-height: 560px) {
+  #menuMain:not([hidden]) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) min(344px, 50%); column-gap: 20px; max-width: 900px; align-items: center; }
+  #mGames.menu-all { grid-area: 1 / 1; justify-self: start; }
+  .menu-hero { grid-area: 2 / 1; height: 100%; min-height: 0; margin: 0; }
+  .menu-body { grid-area: 1 / 2 / 3 / 3; align-self: safe center; }
+}
+:root[data-text='large'] .menu :is(.menu-tag, .mode-description) { font-size: 17px; }
+:root[data-text='large'] .menu .mode-picker { grid-template-columns: repeat(2, 1fr); justify-content: stretch; }
+:root[data-text='large'] .menu .mode-picker button { font-size: 16px; }
+:root[data-text='large'] .menu-tiles .menu-btn { font-size: 15px; }
+@media (prefers-reduced-motion: reduce) { :root[data-menu-moves] .stage { transition: none; } }
+@media (prefers-contrast: more) { .menu { --menu-face: var(--frame); } }
