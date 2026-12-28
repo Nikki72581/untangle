@@ -12,13 +12,13 @@
  * cache them up front, so the very first launch after installing works
  * offline too. Bump VERSION only to force a clean cache.
  */
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = `untangle-${VERSION}`;
 const CORE = [
   '/', '/fonts/ManropeVariable.ttf', '/manifest.webmanifest', '/favicon.svg', '/move-home.js?v=1',
-  '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon.svg',
+  '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon-round-512.png', '/icons/icon.webp', '/icons/favicon.png', '/icons/games/cozy-hill.webp',
   '/art/garden/leaf.webp', '/art/garden/garden-bokeh.webp',
-  '/icons/games/sandfall.svg', '/icons/games/pour.svg', '/icons/games/kindred.svg', '/icons/games/spheresweeper.svg',
+  '/icons/games/sandfall.webp', '/icons/games/pour.webp', '/icons/games/kindred.webp', '/icons/games/spheresweeper.webp',
   // The theme pictures in Settings.
   '/art/previews/classic-light.webp', '/art/previews/classic-dark.webp',
   '/art/previews/garden-light.webp', '/art/previews/garden-dark.webp',

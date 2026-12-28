@@ -90,6 +90,6 @@
   const home = document.createElement('a');
   home.className = 'mg-home';
   home.href = HOME;
-  home.innerHTML = '<svg viewBox="0 0 512 512" width="26" height="26" aria-hidden="true"><rect width="512" height="512" fill="#f1c08d"/><circle cx="256" cy="292" r="128" fill="#fbecd3"/><path d="M0 330C100 280 190 282 256 300 330 320 430 300 512 270V512H0Z" fill="#7eaea3"/><path d="M0 400C120 352 260 350 512 392V512H0Z" fill="#2f5d52"/><path d="M203 305V258l53-42 53 42v47z" fill="#2f3b37" stroke="#2f3b37" stroke-width="6" stroke-linejoin="round"/><rect x="244" y="263" width="24" height="24" rx="3" fill="#f6c06f"/></svg><span>Cozy Hill Games</span>';
+  home.innerHTML = '<img src="icons/games/cozy-hill.webp" alt="" width="28" height="28" /><span>Cozy Hill Games</span>';
   pane.querySelector('[data-back]').before(home);
 })();

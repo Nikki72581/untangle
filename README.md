@@ -64,7 +64,7 @@ How it works:
 - `public/sw.js` is the service worker. It caches the game so it loads with no connection. The page is fetched fresh whenever you're online, so new deploys show up on the next launch. Vite puts a content hash in every built file name, so there's no version number to bump on release.
 - `src/pwa.ts` registers the service worker and shows the install button (the browser's own prompt on Android and desktop, step-by-step instructions on iPhone, which has no install prompt).
 - `vercel.json` makes browsers always check for a new `sw.js` and manifest.
-- Icons are in `public/icons/` (`icon.svg` is the source; the PNGs are rendered from it).
+- Icons are in `public/icons/` (made by `docs/art/icons.py` in the cozy-hill-games repo).
 
 ## The move to untangle.cozyhillgames.com
 
