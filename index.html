@@ -146,16 +146,26 @@
         <div class="menu-pane" id="menuHelp" hidden>
           <p class="menu-eyebrow">How to play</p>
           <h3 class="confirm-title">One piece at a time</h3>
-          <ol class="steps help-steps">
-            <li>Drag to turn the cube. Pinch or scroll to zoom; the reset view button restores the original angle.</li>
-            <li>Tap a piece with a clear path ahead of its head or arrow tip. It will slide away.</li>
-            <li>If another piece blocks the path, clear that one first. Use the light bulb for a hint.</li>
-            <li>Challenge has three hearts and three undos per level. Zen has no penalties or undo limit. Each mode saves its own progress.</li>
-            <li>Clear a level with no blocked taps and no hints and you earn a bonus heart for the next one. Unused bonus hearts carry over (up to two), and every three perfect levels in a row adds an extra undo. Running out of hearts resets the bonus.</li>
-            <li>Daily offers one shared medium puzzle a day, with Challenge rules and unlimited retries. Complete it to extend your streak.</li>
-            <li>Practice lets you pick a fixed difficulty, with three hearts and three undos. Each difficulty saves its own run.</li>
-            <li>On a keyboard: the arrow keys turn the cube, N and P move between the pieces facing you, Enter slides one off, H gives a hint, Ctrl or Cmd+Z undoes and Esc opens the menu.</li>
+          <!-- The pictures are drawn by src/how.ts, in the player's own theme. The words say it all without them. -->
+          <ol class="how">
+            <li><canvas class="how-pic" data-how="turn" width="600" height="500" aria-hidden="true"></canvas><p><b>Turn the cube</b> Drag anywhere to see every side.</p></li>
+            <li><canvas class="how-pic" data-how="slide" width="600" height="500" aria-hidden="true"></canvas><p><b>Tap a piece</b> It slides away in the direction it points.</p></li>
+            <li><canvas class="how-pic" data-how="wait" width="600" height="500" aria-hidden="true"></canvas><p><b>Clear the way first</b> If a piece is blocked, tap the one in front of it. A blocked tap costs a heart.</p></li>
+            <li><span class="how-pic how-tools" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg><svg viewBox="0 0 24 24"><path d="M9 7H4V2"/><path d="M4.5 7A8 8 0 1 1 4 13"/></svg></span><p><b>Stuck?</b> The light bulb shows a good move, and undo takes one back.</p></li>
           </ol>
+          <details class="how-more">
+            <summary>More details</summary>
+            <ul>
+              <li><b>Zoom:</b> pinch or scroll. The button beside the cube puts the view back.</li>
+              <li><b>Challenge:</b> three hearts and three undos per level.</li>
+              <li><b>Zen:</b> no hearts to lose and no undo limit.</li>
+              <li><b>Daily:</b> one medium puzzle a day, the same for everyone, with Challenge rules. Try as often as you like. Solve it to extend your streak.</li>
+              <li><b>Practice:</b> pick a difficulty, with three hearts and three undos.</li>
+              <li><b>Saved separately:</b> each mode, and each Practice difficulty, keeps its own progress.</li>
+              <li><b>Bonus hearts:</b> clear a level with no blocked taps and no hints and you earn a heart for the next one. You can hold two. Every three perfect levels in a row adds an extra undo. Running out of hearts resets the bonus.</li>
+              <li><b>Keyboard:</b> the arrow keys turn the cube, N and P move between the pieces facing you, Enter slides one off, H gives a hint, Ctrl or Cmd+Z undoes and Esc opens the menu.</li>
+            </ul>
+          </details>
           <div class="menu-buttons"><button class="menu-btn primary" id="guideStart">Guide me</button><button class="menu-btn" data-back>Back</button></div>
         </div>
 

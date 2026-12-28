@@ -5,6 +5,7 @@ import { ArrowView } from './arrow';
 import { Theme, buildCube } from './board';
 import { LOOKS, Look, lookById, lookFromLegacy } from './themes';
 import { cellKey } from './cube';
+import { drawHow } from './how';
 import { setupPwa } from './pwa';
 import { setupAnalytics } from './analytics';
 import { MATCH_THEME, PALETTES, arrowColor, paletteById } from './palettes';
@@ -250,6 +251,14 @@ class Game {
     this.keyLight.intensity = sunny ? (dark ? 1.8 : 2.2) : 1.85;
     this.cube?.setLook(t, this.showGrid, this.look.surface);
     this.effects.configure(this.look.surface, t, this.showEffects);
+    if (!$('menu').hidden && !$('menuHelp').hidden) this.drawHelp(); // light or dark changed while it was open
+  }
+
+  private drawHelp() {
+    void drawHow($('menuHelp'), this.renderer, {
+      look: this.look, theme: this.theme(), grid: this.showGrid, color: (id) => arrowColor(this.palette, id),
+      ambient: this.ambient.intensity, key: this.keyLight.intensity,
+    }, () => this.resize());
   }
 
   // ---------- level and mode ----------
@@ -1027,7 +1036,7 @@ class Game {
       b.addEventListener('click', () => this.switchMode(b.dataset.mode === 'practice' ? 'practice' : b.dataset.mode === 'daily' ? 'daily' : b.dataset.mode === 'zen' ? 'zen' : 'challenge')));
     $<HTMLSelectElement>('practiceTier').addEventListener('change', (event) => this.setPracticeTier(practiceDifficulty((event.target as HTMLSelectElement).value)));
     $('mStats').addEventListener('click', () => this.showStats());
-    $('mHelp').addEventListener('click', () => this.showPane('menuHelp'));
+    $('mHelp').addEventListener('click', () => { this.showPane('menuHelp'); this.drawHelp(); });
     $('guideStart').addEventListener('click', () => { close(); this.startGuide(); });
     $('guideSkip').addEventListener('click', () => this.finishGuide());
     $('resetView').addEventListener('click', () => {
