@@ -731,9 +731,13 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #scene:focus-visible { box-shadow: 0 0 0 2px var(--btn-line); }
 /* A ring around the head of the piece picked with the keyboard. */
 .key-ring {
-  position: absolute; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; pointer-events: none;
-  border: 3px solid var(--ink); box-shadow: 0 0 0 2px var(--paper), inset 0 0 0 2px var(--paper);
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none;
 }
+/* Two lines round the whole piece, one light and one dark, so one of them shows on any cube. */
+.key-ring path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.key-gap { stroke: #000; stroke-width: var(--piece); }
+.key-in { stroke: var(--ink); stroke-width: calc(var(--piece) + 6px); }
+.key-out { stroke: var(--paper); stroke-width: calc(var(--piece) + 11px); }
 .key-ring[hidden] { display: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The smallest phones: keep the title clear of the undo button. */
@@ -810,6 +814,7 @@ h1,.menu-title{font-weight:650;letter-spacing:-.035em;margin-right:0}
 :root .undo-btn:disabled { opacity: 1; color: color-mix(in srgb, var(--muted) 45%, transparent); }
 /* The board reaches the card's edges, so a cube zoomed in isn't cut off before them. The card's side padding is 14px. */
 .stage { margin-inline: -14px; }
+@media (max-height: 760px) { .stage { margin-inline: -10px; } } /* where the card's padding is 10px */
 .reset-view { right: 16px; }
 #scene { border-radius: 0; -webkit-mask-image: linear-gradient(transparent, #000 18px calc(100% - 24px), transparent); mask-image: linear-gradient(transparent, #000 18px calc(100% - 24px), transparent); }
 #scene:focus-visible { box-shadow: none; outline: 2px solid var(--btn-line); outline-offset: -4px; }

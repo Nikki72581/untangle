@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lineWidth } from './outline.ts';
 
 /** A stretch of a piece's body lying on one face: x and y run 0..N across it. */
 export interface CoverPath {
@@ -7,6 +8,8 @@ export interface CoverPath {
   /** Arrows only: which way the head points, at the last point. */
   tip?: [number, number];
   tipKind?: 'petal';
+  /** How much larger than usual the head is. */
+  tipScale?: number;
 }
 export interface CoverPiece { id: number; state: string; light: string; coverPaths(N: number): CoverPath[] }
 
@@ -17,6 +20,17 @@ export const PETAL_STROKES: [number, number][] = [[0.34, 0.24], [0.26, 0.45], [0
 export const ROPE_STROKES: [number, number][] = [[0.44, 0.25], [0.35, 0.4], [0.25, 1]];
 /** Felt cut-outs: the strip itself with a narrow soft edge. */
 export const SHEET_STROKES: [number, number][] = [[0.42, 0.3], [0.35, 0.45], [0.28, 1]];
+
+/** The outline round each piece, by what the pieces are: half the body's width and the heights, in cells, of its
+ * lower and upper edges above the cube. The line is drawn where those edges are seen, so it hugs the piece from any angle. */
+export interface LineShape { half: number; rise: [number, number]; head: [number, number, number] }
+/** `head` is the arrowhead's tip, half-width and back. */
+export const SHEET_LINE: LineShape = { half: 0.145, rise: [0.02, 0.115], head: [0.41, 0.31, -0.07] };
+export const PETAL_LINE: LineShape = { half: 0.105, rise: [0.07, 0.12], head: [0.43, 0.32, -0.27] };
+export const ROPE_LINE: LineShape = { half: 0.17, rise: [0.12, 0.17], head: [0.37, 0.31, -0.11] };
+
+/** How far from a piece its outline can reach, in cells, and in how many steps it's drawn. */
+const LINE_REACH = 0.14, LINE_STEPS = 3;
 
 /** Neon tubes: light, spreading wide and fading out in small steps. */
 export const LIGHT_STROKES: [number, number][] = Array.from({ length: 12 }, (_, i) => [2.3 - i * 0.185, 0.022 + i * 0.006]);
@@ -35,6 +49,10 @@ export class Cover {
     uN: { value: number };
     uGrid: { value: number };
     uLight: { value: THREE.Vector3 };
+    uLine: { value: THREE.Color };
+    uLineMix: { value: number };
+    uLineWidth: { value: number };
+    uRise: { value: THREE.Vector2 };
   };
   private readonly N: number;
   private readonly size: number;
@@ -46,10 +64,12 @@ export class Cover {
 
   /** `lights`: draw each piece's light in its own color, adding up where they meet, rather than white shadows. */
   private readonly lights: boolean;
+  private readonly line: LineShape | null;
 
   /** `strokes` are [width in cells, strength], wide and faint to narrow and solid: a soft edge
    * without a blur filter, which Safari lacks. `detail` is pixels per cell. */
-  constructor(N: number, strokes = HEDGE_STROKES, detail = 24, lights = false) {
+  constructor(N: number, strokes = HEDGE_STROKES, detail = 24, lights = false, line: LineShape | null = null) {
+    this.line = line;
     this.N = N;
     this.lights = lights;
     this.strokes = strokes;
@@ -60,7 +80,8 @@ export class Cover {
     if (lights) this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.generateMipmaps = false;
     this.texture.minFilter = THREE.LinearFilter;
-    this.uniforms = { uCover: { value: this.texture }, uN: { value: N }, uGrid: { value: 0 }, uLight: { value: new THREE.Vector3(0, 1, 0) } };
+    this.uniforms = { uCover: { value: this.texture }, uN: { value: N }, uGrid: { value: 0 }, uLight: { value: new THREE.Vector3(0, 1, 0) },
+      uLine: { value: new THREE.Color() }, uLineMix: { value: 0 }, uLineWidth: { value: lineWidth(N) }, uRise: { value: new THREE.Vector2(...(line?.rise ?? [0, 0])) } };
   }
 
   update(pieces: readonly CoverPiece[]) {
@@ -84,16 +105,65 @@ export class Cover {
   private draw(g: CanvasRenderingContext2D, pieces: readonly CoverPiece[]) {
     if (this.lights) {
       g.globalCompositeOperation = 'lighter';
-      for (const piece of pieces) if (piece.light) this.drawIn(g, [piece], new THREE.Color(piece.light));
+      for (const piece of pieces) if (piece.light) this.drawIn(g, this.byFace([piece]), new THREE.Color(piece.light));
       g.globalCompositeOperation = 'source-over';
-    } else this.drawIn(g, pieces, null);
+    } else {
+      const byFace = this.byFace(pieces);
+      this.drawIn(g, byFace, null);
+      if (this.line) this.drawLines(g, byFace, this.line);
+    }
   }
 
-  private drawIn(g: CanvasRenderingContext2D, pieces: readonly CoverPiece[], color: THREE.Color | null) {
-    const rgb = color ? color.getStyle().slice(4, -1) : '255,255,255';
-    const { size, N } = this, cell = size / N;
+  private byFace(pieces: readonly CoverPiece[]) {
     const byFace: CoverPath[][] = [[], [], [], [], [], []];
-    for (const piece of pieces) for (const path of piece.coverPaths(N)) byFace[path.face].push(path);
+    for (const piece of pieces) for (const path of piece.coverPaths(this.N)) byFace[path.face].push(path);
+    return byFace;
+  }
+
+  /** The pieces' outlines, in the picture's green channel; the shadows are in red. Green climbs from 0 at LINE_REACH
+   * from a piece to full beside it, so the cube can draw the line finer as the player zooms in. */
+  private drawLines(g: CanvasRenderingContext2D, byFace: CoverPath[][], line: LineShape) {
+    const { size, N } = this, cell = size / N, petal = line === PETAL_LINE;
+    g.save();
+    g.globalCompositeOperation = 'lighten';
+    g.lineCap = g.lineJoin = 'round';
+    byFace.forEach((paths, face) => {
+      if (!paths.length) return;
+      const x0 = (face % COLS) * size, y0 = Math.floor(face / COLS) * size;
+      const bodies = new Path2D(), heads = new Path2D();
+      for (const { points, tip, tipScale = 1 } of paths) {
+        points.forEach(([x, y], i) => i ? bodies.lineTo(x0 + x * cell, y0 + y * cell) : bodies.moveTo(x0 + x * cell, y0 + y * cell));
+        if (points.length === 1) bodies.lineTo(x0 + points[0][0] * cell + 0.01, y0 + points[0][1] * cell);
+        if (!tip) continue;
+        const [x, y] = points[points.length - 1], [dx, dy] = tip, [front, half, back] = line.head;
+        const at = (along: number, side: number): [number, number] => [x0 + (x + (dx * along - dy * side) * tipScale) * cell, y0 + (y + (dy * along + dx * side) * tipScale) * cell];
+        if (petal) {
+          heads.moveTo(...at(back, 0));
+          heads.bezierCurveTo(...at(-0.12, half), ...at(0.15, half), ...at(front, 0));
+          heads.bezierCurveTo(...at(0.15, -half), ...at(-0.12, -half), ...at(back, 0));
+        } else { heads.moveTo(...at(front, 0)); heads.lineTo(...at(back, half)); heads.lineTo(...at(back, -half)); }
+        heads.closePath();
+      }
+      g.save();
+      g.beginPath(); g.rect(x0, y0, size, size); g.clip();
+      for (let step = 1; step <= LINE_STEPS; step++) {
+        const wide = LINE_REACH * (1 - step / LINE_STEPS);
+        g.strokeStyle = g.fillStyle = `rgb(0,${Math.round(255 * step / LINE_STEPS)},0)`;
+        g.lineWidth = (line.half + wide) * 2 * cell;
+        g.stroke(bodies);
+        if (step === LINE_STEPS) g.fill(heads);
+        // The corners are drawn in from the head's own, and the round pen makes up the difference.
+        g.lineWidth = Math.max(0.01, (wide + (petal ? 0 : 0.045)) * 2 * cell);
+        g.stroke(heads);
+      }
+      g.restore();
+    });
+    g.restore();
+  }
+
+  private drawIn(g: CanvasRenderingContext2D, byFace: CoverPath[][], color: THREE.Color | null) {
+    const rgb = color ? color.getStyle().slice(4, -1) : '255,0,0';
+    const { size, N } = this, cell = size / N;
     g.lineCap = g.lineJoin = 'round';
     byFace.forEach((paths, face) => {
       if (!paths.length) return;
@@ -111,13 +181,13 @@ export class Cover {
         g.lineWidth = width * cell;
         g.stroke();
       }
-      for (const { points, tip, tipKind } of paths) {
+      for (const { points, tip, tipKind, tipScale = 1 } of paths) {
         if (this.lights || !tip) continue; // the strokes are wide enough
         for (const [width, alpha] of this.strokes) {
           const soft = (width - core) * cell;
           g.fillStyle = g.strokeStyle = `rgba(${rgb},${alpha})`;
           const [x, y] = points[points.length - 1], [dx, dy] = tip;
-          const at = (along: number, side: number): [number, number] => [x0 + (x + dx * along - dy * side) * cell, y0 + (y + dy * along + dx * side) * cell];
+          const at = (along: number, side: number): [number, number] => [x0 + (x + (dx * along - dy * side) * tipScale) * cell, y0 + (y + (dy * along + dx * side) * tipScale) * cell];
           g.beginPath();
           if (tipKind === 'petal') {
             g.moveTo(...at(-0.27, 0));
@@ -171,8 +241,8 @@ export interface IceUniforms {
 
 /** Ice: a cloudy inside that shifts as you turn it, as if it were below the surface, under white frost. */
 const ICE = `
-      vec3 gaze = hedgeFace(vHedgeRoot, normalize(vHedge - vIceEye) * uN);
-      float into = max(.35, abs(dot(normalize(vHedge - vIceEye), step(vec3(max(abs(vHedgeRoot.x), max(abs(vHedgeRoot.y), abs(vHedgeRoot.z)))), abs(vHedgeRoot)))));
+      vec3 gaze = hedgeFace(vHedgeRoot, normalize(vHedge - vEye) * uN);
+      float into = max(.35, abs(dot(normalize(vHedge - vEye), step(vec3(max(abs(vHedgeRoot.x), max(abs(vHedgeRoot.y), abs(vHedgeRoot.z)))), abs(vHedgeRoot)))));
       vec2 below = (gaze.yz - .5) / into;
       // Slopes taken along the block, not the picture, which jumps where two faces meet.
       vec2 along = hedgeFace(vHedgeRoot, dFdx(vHedge)).yz - .5, down = hedgeFace(vHedgeRoot, dFdy(vHedge)).yz - .5;
@@ -187,12 +257,17 @@ export function shadeSheet(material: THREE.Material, uniforms: Cover['uniforms']
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, { uDepth: depth }, ice);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${LOOKUP}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHedge = vHedgeRoot = transformed;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHedge = vHedgeRoot = transformed;\nvEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vEye;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       uniform vec3 uLight;
       uniform float uDepth;
       uniform float uGrid;
-      ${finish === 'ice' ? 'uniform sampler2D uFrost, uInside;\nuniform vec3 uDeep, uCloud, uRime;\nuniform float uReady;\nvarying vec3 vIceEye;' : ''}
+      uniform vec3 uLine;
+      uniform float uLineMix, uLineWidth;
+      uniform vec2 uRise;
+      varying vec3 vEye;
+      ${finish === 'ice' ? 'uniform sampler2D uFrost, uInside;\nuniform vec3 uDeep, uCloud, uRime;\nuniform float uReady;' : ''}
       ${LOOKUP}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       vec3 spot = hedgeFace(vHedgeRoot, vHedge);${finish === 'ice' ? ICE : ''}
@@ -217,10 +292,19 @@ export function shadeSheet(material: THREE.Material, uniforms: Cover['uniforms']
       vec2 soft = min(fwidth(spot.yz * uN), vec2(.03));
       vec2 etch = (1. - smoothstep(vec2(.002), vec2(.007) + soft, abs(q))) * inside;
       frost = max(frost, uGrid * max(etch.x, etch.y));
-      diffuseColor.rgb = mix(diffuseColor.rgb, uRime, frost);` : ''}`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, uRime, frost);` : ''}
+      // Each piece's outline, looked up where this line of sight passes the piece's lower and upper edges.
+      vec3 sight = normalize(vHedge - vEye), big = abs(vHedgeRoot);
+      float steep = max(.2, abs(dot(sight, step(vec3(max(big.x, max(big.y, big.z))), big))));
+      vec2 slant = (hedgeFace(vHedgeRoot, sight * uN).yz - .5) / steep;
+      float line = max(hedgeColor(vec3(spot.x, spot.yz - slant * uRise.x / uN)).g, hedgeColor(vec3(spot.x, spot.yz - slant * uRise.y / uN)).g);
+      // A line a couple of pixels wide, but never wider than suits the grid.
+      vec2 step_ = fwidth(vHedge.xy) + fwidth(vHedge.yz) + fwidth(vHedge.zx);
+      float dot_ = max(step_.x, step_.y) * .5;
+      float edge = 1. - clamp(3.2 * dot_, .035, uLineWidth) / ${LINE_REACH.toFixed(2)};
+      float blur = clamp(dot_ / ${LINE_REACH.toFixed(2)} * .5, .03, .2);
+      diffuseColor.rgb = mix(diffuseColor.rgb, uLine, smoothstep(edge - blur, edge + blur, line) * uLineMix);`);
     if (finish === 'ice') {
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIceEye;')
-        .replace('vHedge = vHedgeRoot = transformed;', 'vHedge = vHedgeRoot = transformed;\nvIceEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz;');
       // Frost catches light from everywhere, so it stays white on the shaded sides.
       shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uRime * frost * .2;');
     }

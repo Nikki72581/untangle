@@ -6,6 +6,8 @@ import { Theme, buildCube } from './board';
 import { LOOKS, Look, lookById, lookFromLegacy } from './themes';
 import { cellKey } from './cube';
 import { drawHow } from './how';
+import { edgeFor } from './outline';
+import { TAP_REACH, nearMiss } from './tap';
 import { setupPwa } from './pwa';
 import { setupAnalytics } from './analytics';
 import { MATCH_THEME, PALETTES, arrowColor, paletteById } from './palettes';
@@ -250,6 +252,7 @@ class Game {
     this.ambient.intensity = sunny ? (dark ? 0.95 : 1.15) : dark ? 1.25 : 1.3;
     this.keyLight.intensity = sunny ? (dark ? 1.8 : 2.2) : 1.85;
     this.cube?.setLook(t, this.showGrid, this.look.surface);
+    for (const v of this.views) v.setTone(edgeFor(this.look.surface, t)?.tone ?? '');
     this.effects.configure(this.look.surface, t, this.showEffects);
     if (!$('menu').hidden && !$('menuHelp').hidden) this.drawHelp(); // light or dark changed while it was open
   }
@@ -809,7 +812,11 @@ class Game {
         const step = this.canvas.clientHeight / 8 / this.controls.rotateSpeed;
         this.camAnim = null;
         this.controls.drag(turn[0] * step, turn[1] * step);
-      } else if (key === 'n' || key === 'p') this.pickNext(key === 'n' ? 1 : -1);
+      } else if (key === '+' || key === '=' || key === '-' || key === '_') {
+        this.camAnim = null;
+        this.controls.zoom(key === '+' || key === '=' ? 0.85 : 1 / 0.85);
+      } else if (key === '0') this.resetCamera();
+      else if (key === 'n' || key === 'p') this.pickNext(key === 'n' ? 1 : -1);
       else if (key === 'enter' || key === ' ') {
         if (e.repeat) { e.preventDefault(); return; } // holding the key mustn't spend hearts
         if (this.picked === null || this.removed.has(this.picked) || !this.ahead(this.picked)) this.pickNext(1);
@@ -855,15 +862,30 @@ class Game {
 
   private tell(text: string) { $('say').textContent = text; }
 
-  /** Keep the ring on the picked piece as the cube turns. Only shown while the cube has keyboard focus. */
+  /** Outline the whole picked piece as the cube turns. Only shown while the cube has keyboard focus. */
   private drawKeyRing() {
     const ring = $('keyRing'), id = this.picked;
     const show = id !== null && !this.removed.has(id) && document.activeElement === this.canvas && this.canPlay() && this.ahead(id);
-    if (ring.hidden === show) ring.hidden = !show;
+    if (ring.hasAttribute('hidden') === show) ring.toggleAttribute('hidden', !show);
     if (!show) return;
-    const { x, y } = this.headOnScreen(id);
-    ring.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    const eye = this.root.worldToLocal(this.camera.position.clone());
+    let path = '', pen = false;
+    for (const { at, out } of this.views[id].trace()) {
+      // The part round the back is left out.
+      if (eye.clone().sub(at).dot(out) <= 0) { pen = false; continue; }
+      const p = this.root.localToWorld(at).project(this.camera);
+      path += `${pen ? 'L' : 'M'}${((p.x + 1) / 2 * w).toFixed(1)} ${((1 - p.y) / 2 * h).toFixed(1)}`;
+      pen = true;
+    }
+    if (path === this.ringPath) return;
+    this.ringPath = path;
+    // As wide as a cell looks from here, so the lines run beside the piece and not over it.
+    const cell = CUBE_SIZE / this.level.N / this.camera.position.length() / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * h / 2;
+    ring.style.setProperty('--piece', `${Math.max(8, cell * 0.95).toFixed(1)}px`);
+    ring.querySelectorAll('path').forEach((el) => el.setAttribute('d', path));
   }
+  private ringPath = '';
 
   private pick(x: number, y: number) {
     const r = this.canvas.getBoundingClientRect();
@@ -872,11 +894,29 @@ class Game {
     const targets: THREE.Object3D[] = this.views.filter((v) => v.state === 'idle').map((v) => v.group);
     if (this.cube) targets.push(this.cube.core); // so arrows behind the cube can't be tapped
     const hit = this.raycaster.intersectObjects(targets, true)[0];
-    if (!hit) return;
-    let id: number | undefined = hit.object.userData.arrowId;
+    let id: number | undefined = hit?.object.userData.arrowId;
     // Arrows on big cubes are thin, so a tap anywhere in an arrow's cell counts.
-    if (id === undefined) id = this.arrowAt(this.root.worldToLocal(hit.point.clone()));
+    if (id === undefined && hit) id = this.arrowAt(this.root.worldToLocal(hit.point.clone()));
+    // Cells on the biggest cubes are smaller than a fingertip, so a near miss counts when only one piece is close.
+    if (id === undefined) id = nearMiss(this.near(x - r.left, y - r.top));
     if (id !== undefined) this.tap(id);
+  }
+
+  /** How far each piece in view is from a point on the canvas, in pixels, leaving out those well away from it. */
+  private near(x: number, y: number) {
+    const found = new Map<number, number>(), p = new THREE.Vector3(), n = new THREE.Vector3();
+    const eye = this.root.worldToLocal(this.camera.position.clone()), w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    for (const { def, state } of this.views) {
+      if (state !== 'idle' || this.removed.has(def.id)) continue;
+      for (const cell of def.cells) {
+        p.set(cell.p[0], cell.p[1], cell.p[2]).multiplyScalar(0.5);
+        if (n.set(cell.n[0], cell.n[1], cell.n[2]).dot(eye) <= p.dot(n)) continue; // on a side facing away
+        this.root.localToWorld(p).project(this.camera);
+        const d = Math.hypot((p.x + 1) / 2 * w - x, (1 - p.y) / 2 * h - y);
+        if (d <= TAP_REACH * 2 && d < (found.get(def.id) ?? Infinity)) found.set(def.id, d);
+      }
+    }
+    return found;
   }
 
   /** The remaining arrow covering the cube cell at a point on the cube (in cell units). */

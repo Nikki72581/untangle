@@ -88,7 +88,8 @@ export class CubeControls {
     this.camera.lookAt(this.target);
   }
 
-  private zoom(scale: number) {
+  /** Move closer (below 1) or further away (above 1). */
+  zoom(scale: number) {
     _eye.subVectors(this.camera.position, this.target).multiplyScalar(scale);
     this.camera.position.addVectors(this.target, _eye);
     this.clampDistance();

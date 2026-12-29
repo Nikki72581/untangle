@@ -76,8 +76,8 @@
       </aside>
 
       <section class="stage" id="stage" data-art="0.85">
-        <canvas id="scene" tabindex="0" role="application" aria-label="Puzzle cube. N and P move between the pieces facing you, Enter slides one off, the arrow keys turn the cube."></canvas>
-        <span class="key-ring" id="keyRing" aria-hidden="true" hidden></span>
+        <canvas id="scene" tabindex="0" role="application" aria-label="Puzzle cube. N and P move between the pieces facing you, Enter slides one off, the arrow keys turn the cube, plus and minus zoom, 0 resets the view."></canvas>
+        <svg class="key-ring" id="keyRing" aria-hidden="true" hidden><mask id="keyGap" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect width="100%" height="100%" fill="#fff"/><path class="key-gap"/></mask><g mask="url(#keyGap)"><path class="key-out"/><path class="key-in"/></g></svg>
         <button class="icon-btn undo-btn" id="undoBtn" aria-label="Undo the last move" title="Undo">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7H4V2" /><path d="M4.5 7A8 8 0 1 1 4 13" /></svg>
           <span class="count" id="undoCount">3</span>
@@ -163,7 +163,7 @@
               <li><b>Practice:</b> pick a difficulty, with three hearts and three undos.</li>
               <li><b>Saved separately:</b> each mode, and each Practice difficulty, keeps its own progress.</li>
               <li><b>Bonus hearts:</b> clear a level with no blocked taps and no hints and you earn a heart for the next one. You can hold two. Every three perfect levels in a row adds an extra undo. Running out of hearts resets the bonus.</li>
-              <li><b>Keyboard:</b> the arrow keys turn the cube, N and P move between the pieces facing you, Enter slides one off, H gives a hint, Ctrl or Cmd+Z undoes and Esc opens the menu.</li>
+              <li><b>Keyboard:</b> the arrow keys turn the cube, N and P move between the pieces facing you, Enter slides one off, + and - zoom, 0 resets the view, H gives a hint, Ctrl or Cmd+Z undoes and Esc opens the menu.</li>
             </ul>
           </details>
           <div class="menu-buttons"><button class="menu-btn primary" id="guideStart">Guide me</button><button class="menu-btn" data-back>Back</button></div>
