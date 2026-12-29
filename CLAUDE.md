@@ -4,7 +4,7 @@ Untangle is one of the five Cozy Hill games. The plan for all of them is in the 
 
 - **Don't reopen a decision** listed there unless Nicole asks. If one gets in the way, say so.
 - **Keep it current.** When Nicole decides something or the plan changes, open a pull request updating `ROADMAP.md` in `Nikki72581/cozy-hill-games`.
-- **File new issues in `Nikki72581/cozy-hill-games`**, not here, with the `game: Untangle` label and a priority label. Check for an existing issue first.
-- **Code changes go here.** To close an issue from a pull request, write `Fixes Nikki72581/cozy-hill-games#123`.
+- **Issues live in Linear**, not GitHub: team Cozy Hill (`COZ`), project Cozy Hill Games. File new ones there with the `Untangle` label and a priority. Check for an existing issue first. If you can't reach Linear, say so and don't file it on GitHub instead. Linear is private and this repo is public, so don't copy private details here.
+- **Code changes go here.** Link a pull request to its issue by writing `Part of COZ-123` in the description. Once it's merged, set the issue to Waiting for Release. It's Done only when players have it.
 - **Work on a branch and open a pull request.** Merge to `main` only when Nicole says so.
 - Say plainly what was tested and what wasn't, such as "not checked on a real phone".
