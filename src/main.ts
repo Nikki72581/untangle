@@ -9,7 +9,7 @@ import { drawHow } from './how';
 import { TAP_REACH, nearMiss } from './tap';
 import { setupPwa } from './pwa';
 import { setupAnalytics } from './analytics';
-import { MATCH_THEME, PALETTES, arrowColor, paletteById } from './palettes';
+import { MATCH_THEME, PALETTES, arrowColor, paletteById, themePalette } from './palettes';
 import { ArrowDef, Level, findBlocker, generateLevel, generateDailyLevel, generatePracticeLevel, occupancy } from './level';
 import { completedDates, dailyDate, dayName, nextDailyTime, dailyStats, dailyToOpen } from './daily';
 import type { Difficulty } from './level';
@@ -172,7 +172,7 @@ class Game {
     return saved && PALETTES.some(p => p.id === saved) ? saved : MATCH_THEME;
   })();
   private get palette() {
-    return paletteById(this.paletteChoice === MATCH_THEME ? this.look.palette : this.paletteChoice);
+    return this.paletteChoice === MATCH_THEME ? themePalette(this.look, this.theme()) : paletteById(this.paletteChoice);
   }
   private showGrid = store.read(GRID_KEY) !== 'off';
   private reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -251,8 +251,16 @@ class Game {
     this.ambient.intensity = sunny ? (dark ? 0.95 : 1.15) : dark ? 1.25 : 1.3;
     this.keyLight.intensity = sunny ? (dark ? 1.8 : 2.2) : 1.85;
     this.cube?.setLook(t, this.showGrid, this.look.surface);
+    for (const v of this.views) v.setColor(arrowColor(this.palette, v.def.id)); // the theme's colors are fitted to light and dark
+    this.showThemeDots();
     this.effects.configure(this.look.surface, t, this.showEffects);
     if (!$('menu').hidden && !$('menuHelp').hidden) this.drawHelp(); // light or dark changed while it was open
+  }
+
+  /** The colors beside "Match theme" in Settings. */
+  private showThemeDots() {
+    const match = document.querySelector<HTMLElement>(`#paletteList [data-id="${MATCH_THEME}"] .palette-dots`);
+    if (match) match.innerHTML = themePalette(this.look, this.theme()).colors.map((c) => `<i style="background:${c}"></i>`).join('');
   }
 
   private drawHelp() {
@@ -1221,8 +1229,7 @@ class Game {
       });
     }
     // "Match theme" previews the current theme's colours.
-    const match = document.querySelector<HTMLElement>(`#paletteList [data-id="${MATCH_THEME}"] .palette-dots`);
-    if (match) match.innerHTML = paletteById(this.look.palette).colors.map((c) => `<i style="background:${c}"></i>`).join('');
+    this.showThemeDots();
     document.querySelectorAll<HTMLElement>('#lookList button').forEach((button) => {
       const selected = button.dataset.id === this.look.id;
       button.classList.toggle('on', selected);

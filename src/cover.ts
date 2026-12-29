@@ -37,6 +37,8 @@ export class Cover {
     uN: { value: number };
     uGrid: { value: number };
     uLight: { value: THREE.Vector3 };
+    /** Sheets only: a color to mix the cube's picture toward, and how far. Below 0, how much deeper to make it instead. */
+    uCalm: { value: THREE.Vector4 };
   };
   private readonly N: number;
   private readonly size: number;
@@ -62,7 +64,7 @@ export class Cover {
     if (lights) this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.generateMipmaps = false;
     this.texture.minFilter = THREE.LinearFilter;
-    this.uniforms = { uCover: { value: this.texture }, uN: { value: N }, uGrid: { value: 0 }, uLight: { value: new THREE.Vector3(0, 1, 0) } };
+    this.uniforms = { uCover: { value: this.texture }, uN: { value: N }, uGrid: { value: 0 }, uLight: { value: new THREE.Vector3(0, 1, 0) }, uCalm: { value: new THREE.Vector4() } };
   }
 
   update(pieces: readonly CoverPiece[]) {
@@ -193,11 +195,13 @@ export function shadeSheet(material: THREE.Material, uniforms: Cover['uniforms']
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       uniform vec3 uLight;
       uniform float uDepth;
+      uniform vec4 uCalm;
       uniform float uGrid;
       ${finish === 'ice' ? 'uniform sampler2D uFrost, uInside;\nuniform vec3 uDeep, uCloud, uRime;\nuniform float uReady;\nvarying vec3 vIceEye;' : ''}
       ${LOOKUP}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       vec3 spot = hedgeFace(vHedgeRoot, vHedge);${finish === 'ice' ? ICE : ''}
+      diffuseColor.rgb = uCalm.w > 0. ? mix(diffuseColor.rgb, uCalm.rgb, uCalm.w) : diffuseColor.rgb * (1. + uCalm.w);
       vec2 sun = hedgeFace(vHedgeRoot, uLight * uN).yz - .5;
       float under = hedgeCover(spot);
       float near = hedgeCover(vec3(spot.x, spot.yz + sun * .09 / uN));
