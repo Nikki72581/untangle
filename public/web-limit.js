@@ -97,10 +97,16 @@
     card.innerHTML = '<h2 id="wlTitle"></h2><p id="wlText"></p><div class="wl-shops"></div>' +
       '<p class="wl-small">The app is a fresh start: your progress here can’t move over yet. Its first 20 levels of every game are free, and one purchase opens the rest.</p>' +
       '<p class="wl-small">Still free here: the daily puzzle and Easy practice.</p>' +
-      '<button type="button" class="wl-back">Back to the menu</button>';
+      '<button type="button" class="wl-back">Back to the menu</button><p class="wl-marks"></p>';
+    card.querySelector('.wl-marks').textContent = shops.map((id) => (id === 'apple'
+      ? 'Apple, the Apple logo and App Store are trademarks of Apple Inc.' : 'Google Play and the Google Play logo are trademarks of Google LLC.')).join(' ');
     card.querySelector('.wl-shops').append(...shops.map((id) => {
-      const a = link(id, 'wl-shop');
-      a.textContent = (id === 'apple' ? 'Download on the ' : 'Get it on ') + a.textContent;
+      const a = link(id, 'wl-shop'), badge = document.createElement('img');
+      // The shops' own badges. Don't recolor, crop or redraw them.
+      [badge.src, badge.width] = id === 'apple' ? ['/badges/app-store.svg', 132] : ['/badges/google-play.png', 148];
+      badge.height = 44;
+      badge.alt = (id === 'apple' ? 'Download on the ' : 'Get it on ') + a.textContent;
+      a.replaceChildren(badge);
       return a;
     }));
     card.querySelector('.wl-back').addEventListener('click', () => card.close());
