@@ -1242,7 +1242,7 @@ class Game {
   private showLabel(left = this.remaining().length) {
     const el = $('sub'), label = this.levelLabel(), text = document.createRange();
     for (const form of [`${label} · ${left} LEFT`, label, label.split(' · ').slice(0, -1).join(' · ') || label]) {
-      el.textContent = form;
+      el.textContent = sentence(form);
       text.selectNodeContents(el);
       // It may use the little gap beside the buttons, but not go under them.
       if (text.getBoundingClientRect().width <= el.clientWidth + 10) break;
@@ -1269,7 +1269,7 @@ class Game {
   }
 
   private showDone(eyebrow: string, title: string, text: string, btn: string, action: () => void, win?: { tier: Tier; result?: LevelResult | null }, alt?: { label: string; action: () => void }) {
-    $('doneEyebrow').textContent = eyebrow;
+    $('doneEyebrow').textContent = sentence(eyebrow);
     $('doneTitle').textContent = title;
     $('doneText').textContent = text;
     const card = $('doneCard');
@@ -1277,11 +1277,11 @@ class Game {
     else delete card.dataset.tier;
     this.renderBadges(win?.result ?? null);
     const b = $('doneBtn');
-    b.textContent = btn;
+    b.textContent = sentence(btn);
     b.onclick = action;
     const other = $<HTMLButtonElement>('doneAlt');
     other.hidden = !alt;
-    other.textContent = alt?.label ?? '';
+    other.textContent = sentence(alt?.label ?? '');
     other.onclick = () => { if (alt) alt.action(); };
     $('done').hidden = false;
     b.focus({ preventScroll: true });
@@ -1300,7 +1300,7 @@ class Game {
       row.append(el);
     };
     if (result.earnedHeart) chip('+1 ♥', 'chip-heart');
-    if (result.earnedUndo) chip('+1 UNDO', 'chip-undo');
+    if (result.earnedUndo) chip('+1 undo', 'chip-undo');
     const streak = result.next.streak;
     const pips = document.createElement('span');
     pips.className = 'done-pips';
@@ -1312,7 +1312,7 @@ class Game {
       pips.append(pip);
     }
     const label = document.createElement('b');
-    label.textContent = streak > 1 ? `${streak} IN A ROW` : 'STREAK';
+    label.textContent = streak > 1 ? `${streak} in a row` : 'Streak';
     pips.append(label);
     row.append(pips);
   }
