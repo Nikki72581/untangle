@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { shopLight } from './gloss';
 import { buildPearls } from './pearls';
-import { edgeFor } from './outline';
-import { Cover, LIGHT_STROKES, PETAL_LINE, PETAL_STROKES, ROPE_LINE, ROPE_STROKES, SHEET_LINE, SHEET_STROKES, shadeGlass, shadeSheet } from './cover';
+import { Cover, LIGHT_STROKES, PETAL_STROKES, ROPE_STROKES, SHEET_STROKES, shadeGlass, shadeSheet } from './cover';
 import type { CoverPiece, GlassUniforms, IceUniforms, SheetFinish } from './cover';
 
 export type Theme = 'light' | 'dark';
@@ -187,7 +186,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
     if (surface === 'garden') {
       if (!sheet || sheetOf !== 'garden') {
         disposeFoliage();
-        cover = new Cover(N, PETAL_STROKES, 40, false, PETAL_LINE);
+        cover = new Cover(N, PETAL_STROKES, 40);
         sheet = leafSurface(cover, sheetDepth);
         sheetOf = 'garden';
         core.geometry = woodBlock(N, Math.min(0.30, N * 0.045));
@@ -202,7 +201,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
     } else if (surface === 'paper') {
       if (!sheet || sheetOf !== 'paper') {
         disposeFoliage();
-        cover = new Cover(N, SHEET_STROKES, 40, false, SHEET_LINE);
+        cover = new Cover(N, SHEET_STROKES, 40);
         sheet = sheetSurface(cover, sheetDepth, 'classic/paper', 2.2, 0.95);
         sheet.normalScale.setScalar(0.55);
         sheetOf = 'paper';
@@ -217,7 +216,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
     } else if (surface === 'icing') {
       if (!sheet || sheetOf !== 'icing') {
         disposeFoliage();
-        cover = new Cover(N, ROPE_STROKES, 40, false, ROPE_LINE);
+        cover = new Cover(N, ROPE_STROKES, 40);
         sheet = sheetSurface(cover, sheetDepth, 'candy/fondant', 1.4, 0.55, 'grooves');
         sheet.envMap = shopLight();
         sheet.envMapIntensity = 0.3;
@@ -234,7 +233,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
     } else if (surface === 'wood') {
       if (!sheet || sheetOf !== 'wood') {
         disposeFoliage();
-        cover = new Cover(N, SHEET_STROKES, 40, false, SHEET_LINE);
+        cover = new Cover(N, SHEET_STROKES, 40);
         sheet = sheetSurface(cover, sheetDepth, 'cabin/grain', 1.6, 0.6, 'grooves');
         sheet.envMap = shopLight();
         sheet.envMapIntensity = 0.22;
@@ -251,7 +250,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
     } else if (surface === 'stone') {
       if (!sheet || sheetOf !== 'stone') {
         disposeFoliage();
-        cover = new Cover(N, SHEET_STROKES, 40, false, SHEET_LINE);
+        cover = new Cover(N, SHEET_STROKES, 40);
         sheet = sheetSurface(cover, sheetDepth, 'zen/grit', 1.3, 0.92, 'grooves');
         sheetOf = 'stone';
       }
@@ -265,7 +264,7 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
     } else if (surface === 'frost') {
       if (!sheet || sheetOf !== 'frost') {
         disposeFoliage();
-        cover = new Cover(N, SHEET_STROKES, 40, false, SHEET_LINE);
+        cover = new Cover(N, SHEET_STROKES, 40);
         sheet = sheetSurface(cover, sheetDepth, 'winter/ice', 3, 0.3, 'ice', ice);
         sheet.envMap = shopLight();
         sheetOf = 'frost';
@@ -295,8 +294,6 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
       glass.uEdge.value.set(t === 'light' ? '#c3cfe6' : '#9fb0dc');
       cover!.uniforms.uGrid.value = showGrid ? 0.34 : 0;
     }
-    const edge = edgeFor(surface, t);
-    if (cover && edge) { cover.uniforms.uLine.value.set(edge.line); cover.uniforms.uLineMix.value = 0.95; }
     core.material = sheet ?? mat;
     shadowMat.map?.dispose();
     shadowMat.map = shadowTexture(t === 'light' && FLOOR_SHADOW[surface] || PALETTE[t].shadow, t === 'light' ? 0.5 : 0.75);

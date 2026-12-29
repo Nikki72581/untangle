@@ -6,7 +6,6 @@ import { Theme, buildCube } from './board';
 import { LOOKS, Look, lookById, lookFromLegacy } from './themes';
 import { cellKey } from './cube';
 import { drawHow } from './how';
-import { edgeFor } from './outline';
 import { TAP_REACH, nearMiss } from './tap';
 import { setupPwa } from './pwa';
 import { setupAnalytics } from './analytics';
@@ -252,7 +251,6 @@ class Game {
     this.ambient.intensity = sunny ? (dark ? 0.95 : 1.15) : dark ? 1.25 : 1.3;
     this.keyLight.intensity = sunny ? (dark ? 1.8 : 2.2) : 1.85;
     this.cube?.setLook(t, this.showGrid, this.look.surface);
-    for (const v of this.views) v.setTone(edgeFor(this.look.surface, t)?.tone ?? '');
     this.effects.configure(this.look.surface, t, this.showEffects);
     if (!$('menu').hidden && !$('menuHelp').hidden) this.drawHelp(); // light or dark changed while it was open
   }

@@ -3,7 +3,7 @@ import { V3, eq, exitLine, toWorld } from './cube';
 import { shopLight } from './gloss';
 import type { ArrowDef } from './level';
 import type { CoverPath } from './cover';
-import { headGrowth } from './outline';
+import { headGrowth } from './crowded';
 import { HEAD_PLACEMENT, CANDY_RADIUS, CUTOUT, isCutout, isRound, NEON_RADIUS, PETAL_STEM_RADIUS, PETAL_LIFT, petalHead, candyHead, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, headGesture, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE, hasFace, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, FaceActivity, FaceWeights } from './creatures';
 import { PIECE_SCALE, ARROW_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
@@ -170,9 +170,6 @@ const FLASH = new THREE.Color('#c0674f');
 /** Marked (known-blocked) pieces lose most of their colour. */
 const MARK_GREY = new THREE.Color();
 const MARK_FADE = 0.7;
-/** ...and then fade most of the way to the cube's own color, leaving their outline, so it doesn't take color vision to tell. */
-const MARK_EMPTY = 0.6;
-const MARK_TONE = new THREE.Color();
 
 /**
  * Darken a surface where it turns away from the camera, like a soft drawn edge.
@@ -295,8 +292,6 @@ export class ArrowView {
   private flashT = 0;
   private glowT = 0;
   private marked = false;
-  /** The cube's color, which a marked piece fades toward. */
-  private tone = '';
   private growth: number;
 
   private body: THREE.Mesh;
@@ -771,19 +766,11 @@ export class ArrowView {
     this.paint();
   }
 
-  /** The cube's own color in this theme, or '' to fade marked pieces to grey alone. */
-  setTone(tone: string) {
-    if (this.tone === tone) return;
-    this.tone = tone;
-    this.paint();
-  }
-
   private paint() {
     this.mat.color.copy(this.base);
     if (this.marked) this.mat.color.lerp(MARK_GREY.setScalar(this.base.r * .3 + this.base.g * .59 + this.base.b * .11), MARK_FADE);
-    if (this.marked && this.tone && this.style !== 'neon') this.mat.color.lerp(MARK_TONE.set(this.tone), MARK_EMPTY);
     // A marked rope's cream stripe fades with the rest of it.
-    if (this.mat.userData.cream) this.mat.userData.cream.value = this.marked ? 0.15 : 1;
+    if (this.mat.userData.cream) this.mat.userData.cream.value = this.marked ? 0.3 : 1;
     if (this.halo) this.halo.material.color.copy(this.base);
   }
 
