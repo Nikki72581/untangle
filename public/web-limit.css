@@ -1,0 +1,33 @@
+/* Where the web versions stop, and the line about the app (see web-limit.js).
+   This file is the same in all five games: change one, copy it to the others. */
+.wl-card {
+  box-sizing: border-box; width: min(380px, 92vw); max-height: 92vh; margin: auto; padding: 28px 26px 18px; overflow: auto;
+  border: 0; border-radius: 22px; background: var(--paper); color: var(--ink); text-align: center;
+  font-family: inherit; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+.wl-card::backdrop { background: rgba(29, 27, 32, 0.5); }
+.wl-card h2 { margin: 0; font-size: 27px; line-height: 1.2; font-weight: 650; letter-spacing: -0.02em; text-wrap: balance; }
+.wl-card p { margin: 10px 0 0; font-size: 17px; line-height: 1.45; text-wrap: pretty; }
+.wl-card .wl-small { font-size: 15px; color: var(--muted); }
+.wl-shops { display: grid; gap: 10px; margin: 18px 0 16px; }
+.wl-shop {
+  display: grid; place-items: center; min-height: 48px; padding: 4px 16px; border-radius: 12px;
+  background: var(--ch-action, var(--ink)); color: var(--ch-on-action, var(--paper)); font-size: 16px; font-weight: 650; text-decoration: none;
+}
+.wl-back { min-height: 44px; margin-top: 10px; padding: 0 16px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.wl-shop:focus-visible, .wl-back:focus-visible, .wl-note :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 12px; }
+
+/* The line on a finished level's card. #doneCard outranks the card's own styles. */
+#doneCard .wl-note { display: flex; align-items: center; margin: 12px -8px -6px; text-align: left; animation-delay: 0.36s; }
+#doneCard .wl-note[hidden] { display: none; }
+#doneCard .wl-note p { flex: 1; min-width: 0; margin: 0; padding-left: 8px; font-size: 16px; line-height: 1.4; color: var(--ink); }
+#doneCard .wl-note a { display: inline-block; padding: 4px 0; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+#doneCard .wl-note small { display: block; font-size: 14px; color: var(--muted); }
+#doneCard .wl-close {
+  display: grid; place-items: center; flex: none; width: 44px; min-width: 0; height: 44px; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 999px; background: none; box-shadow: none; color: var(--muted); cursor: pointer;
+}
+/* One line at a time: this one takes the place of "try another game". */
+#doneCard:has(.wl-note:not([hidden])) .mg-note { display: none; }
+:root[data-text='large'] .wl-card p, :root[data-text='large'] #doneCard .wl-note p { font-size: 18px; }
+:root[data-text='large'] .wl-card .wl-small, :root[data-text='large'] #doneCard .wl-note small { font-size: 16px; }

@@ -1,5 +1,17 @@
 {
+  "rewrites": [
+    {
+      "source": "/app-region.json",
+      "has": [{ "type": "header", "key": "x-vercel-ip-country", "value": "(AT|BE|BG|HR|CY|CZ|DK|EE|FI|FR|DE|GR|HU|IE|IT|LV|LT|LU|MT|NL|PL|PT|RO|SK|SI|ES|SE|AX|GF|GP|MF|MQ|RE|YT|CN)" }],
+      "destination": "/region/no-app.json"
+    },
+    { "source": "/app-region.json", "destination": "/region/app.json" }
+  ],
   "headers": [
+    {
+      "source": "/app-region.json",
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+    },
     {
       "source": "/sw.js",
       "headers": [
