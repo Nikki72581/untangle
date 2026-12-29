@@ -1,22 +1,38 @@
 /* The menu screen (see menu.js). This file is the same in all five games: change one, copy it to the others. */
 
-/* ---------- Colors: the menu takes the theme's own ---------- */
-:root .menu { --ch-action: #285b53; --ch-on-action: #fffdf7; }
-:root[data-theme='dark'] .menu { --ch-action: #b8ddce; --ch-on-action: #142c35; }
-:root[data-look='garden'] .menu { --ink: #243023; --muted: #465440; --line: #b4c1a6; --btn-line: #93a485; --frame: #f3f6e9; --ch-action: #3c6327; --ch-on-action: #f8ffe9; --accent: #3c6327; }
-:root[data-theme='dark'][data-look='garden'] .menu { --ink: #f1f0df; --muted: #c1c9b5; --line: #4c6348; --btn-line: #6e845e; --frame: #263d27; --ch-action: #b9da97; --ch-on-action: #17280f; --accent: #b9da97; }
-:root[data-look='cabin'] .menu { --ink: #2a1c12; --muted: #513a27; --line: #c3a582; --btn-line: #b0906c; --frame: #fbf2e4; --ch-action: #6b4024; --ch-on-action: #fff6e6; --accent: #6b4024; }
-:root[data-theme='dark'][data-look='cabin'] .menu { --ink: #f6e8d3; --muted: #cdb497; --line: #5c4330; --btn-line: #80624a; --frame: #38251a; --ch-action: #e6b985; --ch-on-action: #2a1a11; --accent: #e6b985; }
-:root[data-look='candy'] .menu { --ink: #35212f; --muted: #604656; --line: #e2c3cf; --btn-line: #cfa1b6; --frame: #fffafc; --ch-action: #8b3a78; --ch-on-action: #fff6fb; --accent: #8b3a78; }
-:root[data-theme='dark'][data-look='candy'] .menu { --ink: #f8f1f6; --muted: #c9c7e4; --line: #3b4680; --btn-line: #6a70ae; --frame: #262b5e; --ch-action: #f4b8d3; --ch-on-action: #2b1840; --accent: #f4b8d3; }
-:root[data-look='winter'] .menu { --ink: #10222f; --muted: #334d5e; --line: #9dbdd2; --btn-line: #7ea4be; --frame: #f6fbfe; --ch-action: #23597c; --ch-on-action: #f4fbff; --accent: #23597c; }
-:root[data-theme='dark'][data-look='winter'] .menu { --ink: #eef7fd; --muted: #b7cfe0; --line: #34566f; --btn-line: #5d86a3; --frame: #193850; --ch-action: #a9d8f0; --ch-on-action: #0c2033; --accent: #a9d8f0; }
-:root[data-look='zen'] .menu { --ink: #2a221a; --muted: #514434; --line: #bfa98c; --btn-line: #a9927a; --frame: #fbf5ea; --ch-action: #4d4337; --ch-on-action: #fbf4e8; --accent: #4d4337; }
-:root[data-theme='dark'][data-look='zen'] .menu { --ink: #f5ebdb; --muted: #cbbca6; --line: #5c4f40; --btn-line: #82725e; --frame: #393027; --ch-action: #ddceb3; --ch-on-action: #2a221a; --accent: #ddceb3; }
-:root[data-look='neon'] .menu { --ink: #1b1636; --muted: #453f66; --line: #c3b7e4; --btn-line: #9d8bd0; --frame: #fcfaff; --ch-action: #5b2fb3; --ch-on-action: #fbf8ff; --accent: #5b2fb3; }
-:root[data-theme='dark'][data-look='neon'] .menu { --ink: #f3efff; --muted: #b9b2dc; --line: #37305f; --btn-line: #6a5cae; --frame: #1c1638; --ch-action: #dba6ff; --ch-on-action: #1b0b33; --accent: #dba6ff; }
-:root[data-look='twilight'] .menu { --ink: #1f2438; --muted: #3e4259; --line: #abaecb; --btn-line: #9a9dbd; --frame: #f7f6fb; --ch-action: #3f4b8e; --ch-on-action: #f7f7ff; --accent: #3f4b8e; }
-:root[data-theme='dark'][data-look='twilight'] .menu { --ink: #f4f3fb; --muted: #c2c8e4; --line: #3c4780; --btn-line: #6470a8; --frame: #252f62; --ch-action: #bcc6f7; --ch-on-action: #131a3e; --accent: #bcc6f7; }
+/* ---------- Colors: everything takes the theme's own ---------- */
+/* The main button color, for the menu and for what sits over or beside the board. */
+:root { --ch-action: #285b53; --ch-on-action: #fffdf7; }
+:root[data-theme='dark'] { --ch-action: #b8ddce; --ch-on-action: #142c35; }
+:root[data-look='garden'] { --ch-action: #3c6327; --ch-on-action: #f8ffe9; }
+:root[data-theme='dark'][data-look='garden'] { --ch-action: #b9da97; --ch-on-action: #17280f; }
+:root[data-look='cabin'] { --ch-action: #6b4024; --ch-on-action: #fff6e6; }
+:root[data-theme='dark'][data-look='cabin'] { --ch-action: #e6b985; --ch-on-action: #2a1a11; }
+:root[data-look='candy'] { --ch-action: #8b3a78; --ch-on-action: #fff6fb; }
+:root[data-theme='dark'][data-look='candy'] { --ch-action: #f4b8d3; --ch-on-action: #2b1840; }
+:root[data-look='winter'] { --ch-action: #23597c; --ch-on-action: #f4fbff; }
+:root[data-theme='dark'][data-look='winter'] { --ch-action: #a9d8f0; --ch-on-action: #0c2033; }
+:root[data-look='zen'] { --ch-action: #4d4337; --ch-on-action: #fbf4e8; }
+:root[data-theme='dark'][data-look='zen'] { --ch-action: #ddceb3; --ch-on-action: #2a221a; }
+:root[data-look='neon'] { --ch-action: #5b2fb3; --ch-on-action: #fbf8ff; }
+:root[data-theme='dark'][data-look='neon'] { --ch-action: #dba6ff; --ch-on-action: #1b0b33; }
+:root[data-look='twilight'] { --ch-action: #3f4b8e; --ch-on-action: #f7f7ff; }
+:root[data-theme='dark'][data-look='twilight'] { --ch-action: #bcc6f7; --ch-on-action: #131a3e; }
+/* Paper, words and lines, for the menu, the result cards, the guide and the buttons under the board. The board's own bits keep theirs. */
+:root[data-look='garden'] :is(.menu, .overlay, .guide, .tools) { --ink: #243023; --muted: #465440; --line: #b4c1a6; --btn-line: #93a485; --frame: #f3f6e9; --accent: #3c6327; }
+:root[data-theme='dark'][data-look='garden'] :is(.menu, .overlay, .guide, .tools) { --ink: #f1f0df; --muted: #c1c9b5; --line: #4c6348; --btn-line: #6e845e; --frame: #263d27; --accent: #b9da97; }
+:root[data-look='cabin'] :is(.menu, .overlay, .guide, .tools) { --ink: #2a1c12; --muted: #513a27; --line: #c3a582; --btn-line: #b0906c; --frame: #fbf2e4; --accent: #6b4024; }
+:root[data-theme='dark'][data-look='cabin'] :is(.menu, .overlay, .guide, .tools) { --ink: #f6e8d3; --muted: #cdb497; --line: #5c4330; --btn-line: #80624a; --frame: #38251a; --accent: #e6b985; }
+:root[data-look='candy'] :is(.menu, .overlay, .guide, .tools) { --ink: #35212f; --muted: #604656; --line: #e2c3cf; --btn-line: #cfa1b6; --frame: #fffafc; --accent: #8b3a78; }
+:root[data-theme='dark'][data-look='candy'] :is(.menu, .overlay, .guide, .tools) { --ink: #f8f1f6; --muted: #c9c7e4; --line: #3b4680; --btn-line: #6a70ae; --frame: #262b5e; --accent: #f4b8d3; }
+:root[data-look='winter'] :is(.menu, .overlay, .guide, .tools) { --ink: #10222f; --muted: #334d5e; --line: #9dbdd2; --btn-line: #7ea4be; --frame: #f6fbfe; --accent: #23597c; }
+:root[data-theme='dark'][data-look='winter'] :is(.menu, .overlay, .guide, .tools) { --ink: #eef7fd; --muted: #b7cfe0; --line: #34566f; --btn-line: #5d86a3; --frame: #193850; --accent: #a9d8f0; }
+:root[data-look='zen'] :is(.menu, .overlay, .guide, .tools) { --ink: #2a221a; --muted: #514434; --line: #bfa98c; --btn-line: #a9927a; --frame: #fbf5ea; --accent: #4d4337; }
+:root[data-theme='dark'][data-look='zen'] :is(.menu, .overlay, .guide, .tools) { --ink: #f5ebdb; --muted: #cbbca6; --line: #5c4f40; --btn-line: #82725e; --frame: #393027; --accent: #ddceb3; }
+:root[data-look='neon'] :is(.menu, .overlay, .guide, .tools) { --ink: #1b1636; --muted: #453f66; --line: #c3b7e4; --btn-line: #9d8bd0; --frame: #fcfaff; --accent: #5b2fb3; }
+:root[data-theme='dark'][data-look='neon'] :is(.menu, .overlay, .guide, .tools) { --ink: #f3efff; --muted: #b9b2dc; --line: #37305f; --btn-line: #6a5cae; --frame: #1c1638; --accent: #dba6ff; }
+:root[data-look='twilight'] :is(.menu, .overlay, .guide, .tools) { --ink: #1f2438; --muted: #3e4259; --line: #abaecb; --btn-line: #9a9dbd; --frame: #f7f6fb; --accent: #3f4b8e; }
+:root[data-theme='dark'][data-look='twilight'] :is(.menu, .overlay, .guide, .tools) { --ink: #f4f3fb; --muted: #c2c8e4; --line: #3c4780; --btn-line: #6470a8; --frame: #252f62; --accent: #bcc6f7; }
 .menu { color: var(--ink); --menu-face: color-mix(in srgb, var(--frame) 78%, transparent); }
 
 .menu .menu-btn.primary, .menu .seg button.on { background: var(--ch-action); border-color: var(--ch-action); color: var(--ch-on-action); }
@@ -122,3 +138,18 @@
 :root[data-text='large'] .menu-tiles .menu-btn { font-size: 15px; }
 @media (prefers-reduced-motion: reduce) { :root[data-menu-moves] .stage { transition: none; } }
 @media (prefers-contrast: more) { .menu { --menu-face: var(--frame); } }
+
+/* ---------- Over and beside the board ---------- */
+.overlay, .guide { color: var(--ink); --tw-primary: var(--ch-action); --tw-on-primary: var(--ch-on-action); }
+:root .overlay .done-card { background: var(--frame); border: 1px solid var(--line); }
+:root .overlay .done-card button { min-width: 168px; }
+:root .overlay .done-card button.quiet { background: transparent; color: var(--ink); box-shadow: none; border: 1px solid var(--btn-line); }
+:root :is(.done-chip, .done-pips b, .guide-skip, .coach-next, .eyebrow) { letter-spacing: 0; }
+:root .guide .coach-next { background: var(--ch-action); border-color: var(--ch-action); color: var(--ch-on-action); }
+/* The filled part of the progress bar is the theme's button color and the rest is a tint of it, so the two are easy to tell apart. */
+:root .progress .bar { background: color-mix(in srgb, var(--ch-action) 24%, transparent); }
+:root .progress .bar-fill { background: var(--ch-action); }
+/* The words around the board sit on the scenery, so they use the full ink color. */
+:root :is(.sub, .hint:not(.flash)) { color: var(--ink); }
+/* Where the keyboard is. The button color stands out from the scenery in every theme. */
+:root :is(button, a, select, summary, canvas, [tabindex]):focus-visible { outline-color: var(--ch-action); }
