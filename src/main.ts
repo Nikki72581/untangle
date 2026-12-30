@@ -583,6 +583,7 @@ class Game {
     if (!this.canPlay()) return;
     const view = this.views[id];
     if (view.state !== 'idle' || this.removed.has(id)) return;
+    this.spotlight(null);
 
     const blocker = findBlocker(view.def, occupancy(this.remaining()), this.level.N);
     if (!blocker) {
@@ -728,8 +729,9 @@ class Game {
   /** Pulse an arrow that can leave right now, and turn the cube towards it. */
   private hint() {
     const btn = $<HTMLButtonElement>('hintBtn');
-    if (!this.canPlay() || btn.disabled || btn.classList.contains('cooling') || !this.pointToFreeArrow()) return;
+    if (!this.canPlay() || btn.disabled || btn.classList.contains('cooling') || !this.pointToFreeArrow(true)) return;
     this.feedback.play('hint', this.reducedMotion.matches);
+    this.setHint('THIS PIECE CAN SLIDE OFF', true);
     this.hinted = true;
     this.save();
     // Short cooldown, like Sandfall's hint button.
@@ -737,13 +739,22 @@ class Game {
     this.hintCooldown = window.setTimeout(() => this.restHint(false), 2500);
   }
 
-  private pointToFreeArrow() {
+  private spotTimer = 0;
+  /** The rest of the pieces fade back for a moment, or come forward again. */
+  private spotlight(on: ArrowView | null) {
+    clearTimeout(this.spotTimer);
+    for (const v of this.views) v.behind = !!on && v !== on;
+    if (on) this.spotTimer = window.setTimeout(() => this.spotlight(null), 3200);
+  }
+
+  private pointToFreeArrow(spot = false) {
     const rest = this.remaining();
     const occ = occupancy(rest);
     const free = rest.filter((a) => this.views[a.id].state === 'idle' && !findBlocker(a, occ, this.level.N));
     if (!free.length) return false;
     const v = this.views[free[Math.floor(Math.random() * free.length)].id];
-    v.glow();
+    v.glow(spot ? 3.4 : 2.2, spot ? 0.12 : 1);
+    if (spot) this.spotlight(v);
     const n = v.headNormal();
     // Look at that face from a slight angle so it still reads as a cube.
     const tilt = new THREE.Vector3(0.35, 0.3, 0.35).projectOnPlane(n);
