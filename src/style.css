@@ -620,8 +620,8 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   --scene-top: #1d2148;
   --scene-bottom: #161937;
 }
-:root[data-look='candy'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #ecdccd; --frame: #fffaf4; --line: #e2cfbf; }
-:root[data-theme='dark'][data-look='candy'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #3a4074; --frame: #2a2f5e; --line: #454b82; }
+:root[data-look='candy'] :is(.progress, .undo-btn, .reset-view, .zoom-view, .move-home) { --bar: #ecdccd; --frame: #fffaf4; --line: #e2cfbf; }
+:root[data-theme='dark'][data-look='candy'] :is(.progress, .undo-btn, .reset-view, .zoom-view, .move-home) { --bar: #3a4074; --frame: #2a2f5e; --line: #454b82; }
 :root[data-look='cabin'] {
   /* A warm plaster wall with the shadow of a maple branch across it, as in Pour. */
   --scene-art: radial-gradient(ellipse at 74% 14%, rgba(255,246,228,.6), transparent 58%),
@@ -651,8 +651,8 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 :root[data-look='cabin'] .card::before { top: 0; left: 0; width: min(72%, 46dvh); transform: scaleX(-1); }
 :root[data-look='cabin'] .card::after { bottom: 0; right: 0; width: min(58%, 38dvh); transform: scaleY(-1); }
-:root[data-look='cabin'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #c9ab86; --frame: #f8ecda; --line: #cdb18d; }
-:root[data-theme='dark'][data-look='cabin'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #563d2b; --frame: #3a281c; --line: #604633; }
+:root[data-look='cabin'] :is(.progress, .undo-btn, .reset-view, .zoom-view, .move-home) { --bar: #c9ab86; --frame: #f8ecda; --line: #cdb18d; }
+:root[data-theme='dark'][data-look='cabin'] :is(.progress, .undo-btn, .reset-view, .zoom-view, .move-home) { --bar: #563d2b; --frame: #3a281c; --line: #604633; }
 :root[data-look='winter'] {
   /* Pale winter light through a window, with a little snow, as in Pour. */
   --scene-art: url('/art/winter/snowflakes.webp') center / cover no-repeat,
@@ -670,8 +670,8 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   --scene-top: #142d46;
   --scene-bottom: #0a1b2c;
 }
-:root[data-look='winter'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #9dbdd2; --frame: #f2f9fd; --line: #a5c3d6; }
-:root[data-theme='dark'][data-look='winter'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #2d4d67; --frame: #1b3a54; --line: #385973; }
+:root[data-look='winter'] :is(.progress, .undo-btn, .reset-view, .zoom-view, .move-home) { --bar: #9dbdd2; --frame: #f2f9fd; --line: #a5c3d6; }
+:root[data-theme='dark'][data-look='winter'] :is(.progress, .undo-btn, .reset-view, .zoom-view, .move-home) { --bar: #2d4d67; --frame: #1b3a54; --line: #385973; }
 :root[data-look='zen'] {
   /* A quiet plaster wall: the shadow of bamboo above, as in Pour, and sand raked into waves below. */
   --scene-art: url('/art/zen/ripples.webp') center bottom calc(env(safe-area-inset-bottom) + 4%) / 100% min(28%, 260px) no-repeat,
@@ -702,8 +702,8 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   mask: url('/art/zen/bamboo-shadow.webp') 0 0 / 100% 100% no-repeat;
   pointer-events: none;
 }
-:root[data-look='zen'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #d0bba0; --frame: #faf2e6; --line: #d1bda3; }
-:root[data-theme='dark'][data-look='zen'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #56504a; --frame: #403b36; --line: #605952; }
+:root[data-look='zen'] :is(.progress, .undo-btn, .reset-view, .zoom-view, .move-home) { --bar: #d0bba0; --frame: #faf2e6; --line: #d1bda3; }
+:root[data-theme='dark'][data-look='zen'] :is(.progress, .undo-btn, .reset-view, .zoom-view, .move-home) { --bar: #56504a; --frame: #403b36; --line: #605952; }
 :root[data-look='neon'] {
   /* A cool studio wall, lit blue from the top corners. */
   --scene-art: radial-gradient(ellipse 46% 26% at 0% 0%, rgba(84,166,255,.5), transparent 72%),
@@ -720,8 +720,8 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   --scene-top: #0a0e1e;
   --scene-bottom: #070914;
 }
-:root[data-look='neon'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #a4adc8; --frame: #eef2fb; --line: #a9b3cf; }
-:root[data-theme='dark'][data-look='neon'] :is(.progress, .undo-btn, .reset-view, .move-home) { --bar: #2c365a; --frame: #161d38; --line: #36426c; }
+:root[data-look='neon'] :is(.progress, .undo-btn, .reset-view, .zoom-view, .move-home) { --bar: #a4adc8; --frame: #eef2fb; --line: #a9b3cf; }
+:root[data-theme='dark'][data-look='neon'] :is(.progress, .undo-btn, .reset-view, .zoom-view, .move-home) { --bar: #2c365a; --frame: #161d38; --line: #36426c; }
 @media (prefers-reduced-motion: reduce) { .look-choice { transition: none; } }
 
 /* The puzzle can be played from the keyboard (see setupKeys in main.ts). */
@@ -816,6 +816,11 @@ h1,.menu-title{font-weight:650;letter-spacing:-.035em;margin-right:0}
 .stage { margin-inline: -14px; }
 @media (max-height: 760px) { .stage { margin-inline: -10px; } } /* where the card's padding is 10px */
 .reset-view { right: 16px; }
+/* Zoom sits above it, only where the squares are small. */
+.zoom-view { position: absolute; right: 16px; bottom: 54px; width: 44px; height: 44px; background: var(--frame); border: 1px solid var(--line); }
+.zoom-view[hidden], .zoom-view.on .zoom-plus { display: none; }
+/* Over the cube these stay solid, also while a finger rests on them. */
+.icon-btn:is(.undo-btn, .zoom-view, .reset-view):hover { background: var(--frame); }
 #scene { border-radius: 0; -webkit-mask-image: linear-gradient(transparent, #000 18px calc(100% - 24px), transparent); mask-image: linear-gradient(transparent, #000 18px calc(100% - 24px), transparent); }
 #scene:focus-visible { box-shadow: none; outline: 2px solid var(--btn-line); outline-offset: -4px; }
 /* Restart and New game share the last row, which keeps its height when they're hidden, so nothing above it moves. */
