@@ -15,7 +15,7 @@ import { completedDates, dailyDate, dayName, nextDailyTime, dailyStats, dailyToO
 import type { Difficulty } from './level';
 import * as syncRules from './sync-rules';
 import { Feedback } from './feedback';
-import { DEFAULT_ZOOM, refit } from './fit';
+import { CLOSE_UP, DEFAULT_ZOOM, isCloseUp, refit, SMALL_SQUARE, turnSpeed } from './fit';
 import { Effects } from './effects';
 import { Celebration, Tier, celebrationTier } from './celebration';
 import { Marks, isRepeat, markShows, parseMarks } from './marks';
@@ -24,6 +24,7 @@ import { BASE_HEARTS, BASE_UNDOS, MAX_BONUS_HEARTS, MAX_BONUS_UNDOS, LevelResult
 const MAX_HEARTS = BASE_HEARTS;
 /** On-screen width of the cube in world units, whatever its grid size. */
 const CUBE_SIZE = 3;
+const TURN = 0.8; // how far a drag turns the cube, in the usual view
 const MAX_UNDOS = BASE_UNDOS;
 const LEVEL_KEY = 'untangle.level';
 const THEME_KEY = 'untangle.theme';
@@ -181,6 +182,7 @@ class Game {
 
   /** The distance that just fits the cube on this screen, as of the last resize. */
   private fit = 0;
+  private zoomTo: number | null = null; // the distance the zoom button is easing towards
   private camAnim: { from: THREE.Vector3; to: THREE.Vector3; up: THREE.Vector3; t: number } | null = null;
 
   constructor() {
@@ -190,7 +192,7 @@ class Game {
 
     // Free turning in every direction (no stop at the top or bottom), see cube-controls.ts.
     this.controls = new CubeControls(this.camera, this.canvas);
-    this.controls.rotateSpeed = 0.8;
+    this.controls.rotateSpeed = TURN;
 
     // Lights ride along with the camera, so whichever side of the cube you turn
     // towards is lit the same way (no permanently dark underside).
@@ -521,7 +523,7 @@ class Game {
   }
 
   private resetCamera() {
-    this.camAnim = null;
+    this.camAnim = this.zoomTo = null;
     this.fit = this.fitDistance();
     const distance = this.fit * DEFAULT_ZOOM;
     // Drop any glide still in progress, then set the default upright view.
@@ -531,6 +533,22 @@ class Game {
     this.camera.up.set(0, 1, 0);
     this.camera.position.set(1, 0.85, 1.25).normalize().multiplyScalar(distance);
     this.controls.update();
+    this.showZoom();
+  }
+
+  /** How wide one square of the nearest face is in the usual view, in CSS pixels. */
+  private squareSize() {
+    const h = $('stage').clientHeight, front = this.fit * DEFAULT_ZOOM - CUBE_SIZE / 2;
+    return (h / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) * (CUBE_SIZE / this.level.N) / front;
+  }
+  /** The zoom button: shown where the squares are small, with a minus once zoomed in. */
+  private showZoom() {
+    const b = $('zoomView'), close = isCloseUp(this.zoomTo ?? this.camera.position.length(), this.fit), name = close ? 'Zoom out' : 'Zoom in';
+    b.hidden = this.squareSize() >= SMALL_SQUARE;
+    if (b.title === name) return;
+    b.classList.toggle('on', close);
+    b.title = name;
+    b.setAttribute('aria-label', name);
   }
 
   private resize() {
@@ -544,11 +562,13 @@ class Game {
     this.fit = fit;
     if (Math.abs(k - 1) > 1e-4) {
       this.camera.position.multiplyScalar(k);
+      if (this.zoomTo) this.zoomTo *= k;
       this.camAnim?.from.multiplyScalar(k);
       this.camAnim?.to.multiplyScalar(k);
     }
     this.controls.maxDistance = Math.max(CUBE_SIZE * 5, this.fitDistance() * 1.4);
     this.showLabel();
+    this.showZoom();
     // Resizing empties the canvas, so draw again at once or the cube would vanish for a frame.
     this.renderer.render(this.scene, this.camera);
   }
@@ -563,6 +583,7 @@ class Game {
     if (!this.canPlay()) return;
     const view = this.views[id];
     if (view.state !== 'idle' || this.removed.has(id)) return;
+    this.spotlight(null);
 
     const blocker = findBlocker(view.def, occupancy(this.remaining()), this.level.N);
     if (!blocker) {
@@ -708,8 +729,9 @@ class Game {
   /** Pulse an arrow that can leave right now, and turn the cube towards it. */
   private hint() {
     const btn = $<HTMLButtonElement>('hintBtn');
-    if (!this.canPlay() || btn.disabled || btn.classList.contains('cooling') || !this.pointToFreeArrow()) return;
+    if (!this.canPlay() || btn.disabled || btn.classList.contains('cooling') || !this.pointToFreeArrow(true)) return;
     this.feedback.play('hint', this.reducedMotion.matches);
+    this.setHint('THIS PIECE CAN SLIDE OFF', true);
     this.hinted = true;
     this.save();
     // Short cooldown, like Sandfall's hint button.
@@ -717,18 +739,28 @@ class Game {
     this.hintCooldown = window.setTimeout(() => this.restHint(false), 2500);
   }
 
-  private pointToFreeArrow() {
+  private spotTimer = 0;
+  /** The rest of the pieces fade back for a moment, or come forward again. */
+  private spotlight(on: ArrowView | null) {
+    clearTimeout(this.spotTimer);
+    for (const v of this.views) v.behind = !!on && v !== on;
+    if (on) this.spotTimer = window.setTimeout(() => this.spotlight(null), 3200);
+  }
+
+  private pointToFreeArrow(spot = false) {
     const rest = this.remaining();
     const occ = occupancy(rest);
     const free = rest.filter((a) => this.views[a.id].state === 'idle' && !findBlocker(a, occ, this.level.N));
     if (!free.length) return false;
     const v = this.views[free[Math.floor(Math.random() * free.length)].id];
-    v.glow();
+    v.glow(spot ? 3.4 : 2.2, spot ? 0.12 : 1);
+    if (spot) this.spotlight(v);
     const n = v.headNormal();
     // Look at that face from a slight angle so it still reads as a cube.
     const tilt = new THREE.Vector3(0.35, 0.3, 0.35).projectOnPlane(n);
     const to = n.add(tilt).normalize().multiplyScalar(this.camera.position.length());
     this.controls.stop();
+    this.zoomTo = null;
     this.camAnim = { from: this.camera.position.clone(), to, up: this.camera.up.clone(), t: 0 };
 
     return true;
@@ -779,7 +811,7 @@ class Game {
     let down: { id: number; x: number; y: number; t: number } | null = null;
     this.canvas.addEventListener('pointerdown', (e) => {
       pointers.add(e.pointerId);
-      this.camAnim = null;
+      this.camAnim = this.zoomTo = null;
       down = pointers.size === 1 && e.button === 0 && this.canPlay()
         ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null;
     });
@@ -819,7 +851,7 @@ class Game {
         this.camAnim = null;
         this.controls.drag(turn[0] * step, turn[1] * step);
       } else if (key === '+' || key === '=' || key === '-' || key === '_') {
-        this.camAnim = null;
+        this.camAnim = this.zoomTo = null;
         this.controls.zoom(key === '+' || key === '=' ? 0.85 : 1 / 0.85);
       } else if (key === '0') this.resetCamera();
       else if (key === 'n' || key === 'p') this.pickNext(key === 'n' ? 1 : -1);
@@ -1085,6 +1117,14 @@ class Game {
     $('mHelp').addEventListener('click', () => { this.showPane('menuHelp'); this.drawHelp(); });
     $('guideStart').addEventListener('click', () => { close(); this.startGuide(); });
     $('guideSkip').addEventListener('click', () => this.finishGuide());
+    $('zoomView').addEventListener('click', () => {
+      if (!this.canPlay()) return;
+      const close = isCloseUp(this.zoomTo ?? this.camera.position.length(), this.fit);
+      this.camAnim = null;
+      this.zoomTo = Math.max(this.controls.minDistance, this.fit * DEFAULT_ZOOM * (close ? 1 : CLOSE_UP));
+      this.showZoom();
+      this.setHint(close ? 'ZOOMED OUT · DRAG TO TURN' : 'ZOOMED IN · DRAG TO LOOK AROUND', true);
+    });
     $('resetView').addEventListener('click', () => {
       if (!this.canPlay()) return;
       this.resetCamera();
@@ -1406,6 +1446,15 @@ class Game {
       if (this.camAnim.t >= 1) this.camAnim = null;
     }
 
+    if (this.zoomTo) {
+      const d = this.camera.position.length(), left = this.zoomTo - d;
+      if (this.reducedMotion.matches || Math.abs(left) < 0.01) { this.camera.position.setLength(this.zoomTo); this.zoomTo = null; this.save(); }
+      else this.camera.position.setLength(d + left * (1 - Math.exp(-dt * 9)));
+    }
+    if (this.level) {
+      this.controls.rotateSpeed = TURN * turnSpeed(this.camera.position.length(), this.fit);
+      this.showZoom();
+    }
     this.controls.update();
     // The floor shadow only makes sense when looking down at the cube.
     if (this.cube) {

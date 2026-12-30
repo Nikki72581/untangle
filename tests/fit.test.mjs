@@ -12,3 +12,13 @@ test('an older save never opens as a thumbnail', () => {
   near(refit(18.6, undefined, 10), 9.3);
   near(refit(6, undefined, 10), 6);
 });
+
+test('the zoom button goes in and back out, and a drag slows down close to the cube', async () => {
+  const { CLOSE_UP, DEFAULT_ZOOM, isCloseUp, turnSpeed } = await import('../src/fit.ts');
+  const usual = 10 * DEFAULT_ZOOM;
+  assert.equal(isCloseUp(usual, 10), false);
+  assert.equal(isCloseUp(usual * CLOSE_UP, 10), true);
+  assert.equal(turnSpeed(usual, 10), 1);
+  assert.equal(turnSpeed(usual * 1.4, 10), 1);
+  assert.ok(turnSpeed(usual * CLOSE_UP, 10) < 0.6);
+});

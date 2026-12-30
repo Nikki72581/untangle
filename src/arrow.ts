@@ -170,6 +170,8 @@ const FLASH = new THREE.Color('#c0674f');
 /** Marked (known-blocked) pieces lose most of their colour. */
 const MARK_GREY = new THREE.Color();
 const MARK_FADE = 0.7;
+/** How much a piece fades while a hint lights another one. */
+const BACK_FADE = 0.74;
 
 /**
  * Darken a surface where it turns away from the camera, like a soft drawn edge.
@@ -291,6 +293,10 @@ export class ArrowView {
   private bumpT = 0;
   private flashT = 0;
   private glowT = 0;
+  private glowLift = 1;
+  private back = 0; // how far it has faded back while a hint lights another piece, 0 to 1
+  /** Fade back, so a hinted piece stands out by more than its color. */
+  behind = false;
   private marked = false;
   private growth: number;
 
@@ -777,7 +783,8 @@ export class ArrowView {
   /** How strongly a neon tube is lit when nothing is happening to it. A marked
    * (known-blocked) tube is switched almost off: dim core, faint glow. */
   private neonRest() {
-    return this.marked ? { core: 0.42, glow: 0.05 } : { core: 1, glow: 0.62 };
+    const rest = this.marked ? { core: 0.42, glow: 0.05 } : { core: 1, glow: 0.62 };
+    return { core: rest.core * (1 - 0.72 * this.back), glow: rest.glow * (1 - 0.95 * this.back) };
   }
 
   private setSkin(style: PieceStyle) {
@@ -815,8 +822,10 @@ export class ArrowView {
     this.flashT = 0.8;
   }
 
-  glow() {
-    this.glowT = 2.2;
+  /** `lift`: how much it brightens as it pulses. Little under a spotlight, or it would fade towards a pale cube. */
+  glow(seconds = 2.2, lift = 1) {
+    this.glowT = seconds;
+    this.glowLift = lift;
   }
 
   /** Repaint (when the player picks another colour theme). */
@@ -838,7 +847,8 @@ export class ArrowView {
     this.offset = 0;
     this.group.visible = true;
     this.mat.opacity = 1;
-    this.flashT = this.glowT = 0;
+    this.flashT = this.glowT = this.back = 0;
+    this.behind = false;
     this.mat.emissive.setRGB(0, 0, 0);
     this.updateFace(0, false);
     this.layout();
@@ -878,6 +888,13 @@ export class ArrowView {
     if (moved && this.state !== 'gone') this.layout();
     this.updateFace(dt, animateFaces);
 
+    const back = this.behind && this.state === 'idle' ? 1 : 0;
+    if (this.back !== back) {
+      this.back = back > this.back ? Math.min(1, this.back + dt * 5) : Math.max(0, this.back - dt * 4);
+      if (this.state !== 'exiting') this.mat.opacity = 1 - BACK_FADE * this.back;
+      if (this.face) this.face.material.opacity = this.mat.opacity;
+    }
+
     // Feedback: a terracotta pulse when blocking, a soft colour pulse for hints.
     const e = this.mat.emissive.setRGB(0, 0, 0);
     let boost = 0;
@@ -887,7 +904,7 @@ export class ArrowView {
     } else if (this.glowT > 0) {
       this.glowT -= dt;
       boost = (0.5 + 0.5 * Math.sin(this.glowT * 9)) * Math.min(1, this.glowT);
-      e.copy(this.base).multiplyScalar(0.5 * boost);
+      e.copy(this.base).multiplyScalar(0.5 * boost * this.glowLift);
     }
     if (this.halo) {
       // Neon: the tube lights itself, with a slow, barely-there hum when ambient effects are on.
