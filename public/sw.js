@@ -12,10 +12,10 @@
  * cache them up front, so the very first launch after installing works
  * offline too. Bump VERSION only to force a clean cache.
  */
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = `untangle-${VERSION}`;
 const CORE = [
-  '/', '/fonts/ManropeVariable.ttf', '/manifest.webmanifest', '/favicon.svg', '/move-home.js?v=1',
+  '/', '/fonts/ManropeVariable.ttf', '/manifest.webmanifest', '/favicon.svg', '/move-home.js?v=1', '/web-limit.js?v=2', '/web-limit.css?v=2', '/badges/app-store.svg', '/badges/google-play.png',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/icon-round-512.png', '/icons/icon.webp', '/icons/favicon.png', '/icons/games/cozy-hill.webp',
   '/art/garden/leaf.webp', '/art/garden/garden-bokeh.webp',
   '/icons/games/sandfall.webp', '/icons/games/pour.webp', '/icons/games/kindred.webp', '/icons/games/spheresweeper.webp',
@@ -55,6 +55,7 @@ self.addEventListener('fetch', (event) => {
   const sameOrigin = url.origin === self.location.origin;
   const isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (!sameOrigin && !isFont) return;
+  if (sameOrigin && url.pathname === '/app-region.json') return; // where the player is now (web-limit.js): never an old answer
 
   // The page: network first, fall back to the cached copy when offline.
   if (req.mode === 'navigate') {
