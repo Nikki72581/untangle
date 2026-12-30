@@ -3,6 +3,7 @@ import { V3, eq, exitLine, toWorld } from './cube';
 import { shopLight } from './gloss';
 import type { ArrowDef } from './level';
 import type { CoverPath } from './cover';
+import { headGrowth } from './crowded';
 import { HEAD_PLACEMENT, CANDY_RADIUS, CUTOUT, isCutout, isRound, NEON_RADIUS, PETAL_STEM_RADIUS, PETAL_LIFT, petalHead, candyHead, creatureRadius, creatureThickness, animatedFaceGeometry, faceWeights, headGesture, FACE_TARGETS, caterpillarHeadGeometry, BEAD, HEAD_RADIUS, CATERPILLAR_SCALE, hasFace, shadeSkin, skinTone } from './creatures';
 import type { PieceStyle, FaceActivity, FaceWeights } from './creatures';
 import { PIECE_SCALE, ARROW_SCALE, EXIT_START_SPEED, advanceExit, exitOpacity } from './piece-motion';
@@ -291,6 +292,7 @@ export class ArrowView {
   private flashT = 0;
   private glowT = 0;
   private marked = false;
+  private growth: number;
 
   private body: THREE.Mesh;
   private tail: THREE.Mesh;
@@ -316,6 +318,7 @@ export class ArrowView {
 
   constructor(readonly def: ArrowDef, N: number, color: string, style: PieceStyle = 'classic') {
     this.buildPath(N);
+    this.growth = headGrowth(N);
     this.base = new THREE.Color(color);
     this.mat = new THREE.MeshPhysicalMaterial({ color: this.base, roughness: 0.6, metalness: 0, transparent: true });
 
@@ -326,7 +329,7 @@ export class ArrowView {
     this.head = new THREE.Mesh(headGeo, this.mat);
     for (const m of [this.body, this.tail, this.head]) m.userData.arrowId = def.id;
     // Scale the complete head assembly, including faces, feelers and offsets.
-    this.headRig.scale.setScalar(this.pieceScale());
+    this.headRig.scale.setScalar(this.pieceScale() * this.headScale());
     this.look.add(this.head);
     this.headRig.add(this.look);
     this.group.add(this.body, this.tail, this.headRig);
@@ -340,6 +343,9 @@ export class ArrowView {
   private pieceScale() {
     return this.style === 'classic' ? ARROW_SCALE : isCutout(this.style) || this.style === 'neon' || this.style === 'botanical' ? 1 : this.style === 'caterpillar' ? PIECE_SCALE * CATERPILLAR_SCALE : PIECE_SCALE;
   }
+
+  /** Petals are slimmer than arrowheads, so they get a little more. Caterpillars' heads already fill their cell. */
+  private headScale() { return this.style === 'caterpillar' ? 1 : this.style === 'botanical' ? this.growth * 1.1 : this.growth; }
 
   private buildPath(N: number) {
     const { cells, dir } = this.def;
@@ -678,7 +684,7 @@ export class ArrowView {
       this.head.geometry = style === 'candy' ? candyHeadGeo : style === 'botanical' ? petalHeadGeo : style === 'neon' ? neonHeadGeo : isCutout(style) ? cutoutHeadGeo : headGeo;
       this.head.position.set(0, isCutout(style) || style === 'neon' ? 0.006 : 0, 0);
       this.head.scale.setScalar(1);
-      this.headRig.scale.setScalar(style === 'candy' ? 1 : this.pieceScale());
+      this.headRig.scale.setScalar((style === 'candy' ? 1 : this.pieceScale()) * this.headScale());
       if (this.face) {
         this.look.remove(this.face);
         this.look.quaternion.identity();
@@ -877,7 +883,7 @@ export class ArrowView {
     let boost = 0;
     if (this.flashT > 0) {
       this.flashT -= dt;
-      e.copy(FLASH).multiplyScalar(0.7 * Math.max(0, this.flashT / 0.8) * (0.6 + 0.4 * Math.sin(this.flashT * 30)));
+      e.copy(FLASH).multiplyScalar(0.7 * Math.max(0, this.flashT / 0.8) * (0.6 + 0.4 * Math.sin(this.flashT * 15)));
     } else if (this.glowT > 0) {
       this.glowT -= dt;
       boost = (0.5 + 0.5 * Math.sin(this.glowT * 9)) * Math.min(1, this.glowT);
@@ -948,11 +954,21 @@ export class ArrowView {
         if (i === count) {
           const t = this.sample(Math.max(0, distance - 0.01)).tan, d = [t.x, t.y, t.z];
           path.tip = [d[(a + 1) % 3], d[(a + 2) % 3]];
+          path.tipScale = this.headScale();
           if (this.style === 'botanical') path.tipKind = 'petal';
         }
       }
     }
     return paths;
+  }
+
+  /** Points along the piece from its tail to its tip, each with the way its face looks, in cells. For the keyboard outline. */
+  trace(): { at: THREE.Vector3; out: THREE.Vector3 }[] {
+    const count = Math.max(1, Math.ceil(this.bodyLen / 0.25));
+    const line = Array.from({ length: count + 1 }, (_, i) => { const s = this.sample(this.offset + this.bodyLen * i / count); return { at: s.pos, out: s.nrm }; });
+    const { at, out } = line[count];
+    line.push({ at: at.clone().addScaledVector(v3(this.def.dir), 0.3 * this.headScale()), out: out.clone() });
+    return line;
   }
 
   /** Normal of the face the head sits on (for turning the camera to a hint). */

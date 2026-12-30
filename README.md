@@ -36,7 +36,7 @@ The cube's grid grows with the arrow count while the cube stays the same size on
 - **Perfect levels:** clear a Challenge or Practice level with no blocked taps and no hints to earn a bonus heart for the next level. Unused bonus hearts carry over (up to two, so five hearts max) and are spent first. Every three perfect levels in a row also adds one undo for the next level. Running out of hearts empties the bonus.
 - **Undo** takes back your last move (3 per level in Challenge, unlimited successful moves in Zen).
 - **Hint** (light bulb) turns the cube to an arrow that can leave right now.
-- **Keyboard:** Tab to the cube, then the arrow keys turn it, N and P move between the pieces facing you, Enter slides one off. H is a hint, Cmd/Ctrl+Z undoes, Esc opens the menu.
+- **Keyboard:** Tab to the cube, then the arrow keys turn it, N and P move between the pieces facing you, Enter slides one off, + and - zoom and 0 resets the view. H is a hint, Cmd/Ctrl+Z undoes, Esc opens the menu.
 - **Menu:** the game opens on a title screen (Play / Continue, Restart level, Settings, Install app, New game). The pause button (top left) or Esc opens the same menu during play.
 
 **Play modes:** Challenge keeps the original rules. Zen offers the same puzzles without lost hearts or undo limits. Switch modes from the menu; each has separate saved progress and the last-used mode is remembered. New game and Restart apply only to the selected mode. A skippable guided introduction appears for first-time players on level 1. Open How to Play → Guide Me to repeat it on the current puzzle without resetting progress.

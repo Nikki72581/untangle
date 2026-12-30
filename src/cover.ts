@@ -7,6 +7,8 @@ export interface CoverPath {
   /** Arrows only: which way the head points, at the last point. */
   tip?: [number, number];
   tipKind?: 'petal';
+  /** How much larger than usual the head is. */
+  tipScale?: number;
 }
 export interface CoverPiece { id: number; state: string; light: string; coverPaths(N: number): CoverPath[] }
 
@@ -35,6 +37,8 @@ export class Cover {
     uN: { value: number };
     uGrid: { value: number };
     uLight: { value: THREE.Vector3 };
+    /** Sheets only: a color to mix the cube's picture toward, and how far. Below 0, how much deeper to make it instead. */
+    uCalm: { value: THREE.Vector4 };
   };
   private readonly N: number;
   private readonly size: number;
@@ -60,7 +64,7 @@ export class Cover {
     if (lights) this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.generateMipmaps = false;
     this.texture.minFilter = THREE.LinearFilter;
-    this.uniforms = { uCover: { value: this.texture }, uN: { value: N }, uGrid: { value: 0 }, uLight: { value: new THREE.Vector3(0, 1, 0) } };
+    this.uniforms = { uCover: { value: this.texture }, uN: { value: N }, uGrid: { value: 0 }, uLight: { value: new THREE.Vector3(0, 1, 0) }, uCalm: { value: new THREE.Vector4() } };
   }
 
   update(pieces: readonly CoverPiece[]) {
@@ -111,13 +115,13 @@ export class Cover {
         g.lineWidth = width * cell;
         g.stroke();
       }
-      for (const { points, tip, tipKind } of paths) {
+      for (const { points, tip, tipKind, tipScale = 1 } of paths) {
         if (this.lights || !tip) continue; // the strokes are wide enough
         for (const [width, alpha] of this.strokes) {
           const soft = (width - core) * cell;
           g.fillStyle = g.strokeStyle = `rgba(${rgb},${alpha})`;
           const [x, y] = points[points.length - 1], [dx, dy] = tip;
-          const at = (along: number, side: number): [number, number] => [x0 + (x + dx * along - dy * side) * cell, y0 + (y + dy * along + dx * side) * cell];
+          const at = (along: number, side: number): [number, number] => [x0 + (x + (dx * along - dy * side) * tipScale) * cell, y0 + (y + (dy * along + dx * side) * tipScale) * cell];
           g.beginPath();
           if (tipKind === 'petal') {
             g.moveTo(...at(-0.27, 0));
@@ -191,11 +195,13 @@ export function shadeSheet(material: THREE.Material, uniforms: Cover['uniforms']
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       uniform vec3 uLight;
       uniform float uDepth;
+      uniform vec4 uCalm;
       uniform float uGrid;
       ${finish === 'ice' ? 'uniform sampler2D uFrost, uInside;\nuniform vec3 uDeep, uCloud, uRime;\nuniform float uReady;\nvarying vec3 vIceEye;' : ''}
       ${LOOKUP}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       vec3 spot = hedgeFace(vHedgeRoot, vHedge);${finish === 'ice' ? ICE : ''}
+      diffuseColor.rgb = uCalm.w > 0. ? mix(diffuseColor.rgb, uCalm.rgb, uCalm.w) : diffuseColor.rgb * (1. + uCalm.w);
       vec2 sun = hedgeFace(vHedgeRoot, uLight * uN).yz - .5;
       float under = hedgeCover(spot);
       float near = hedgeCover(vec3(spot.x, spot.yz + sun * .09 / uN));

@@ -36,3 +36,41 @@ export const paletteById = (id: string | null) => PALETTES.find((p) => p.id === 
 
 /** Colour of an arrow under a palette. */
 export const arrowColor = (p: Palette, arrowId: number) => p.colors[arrowId % p.colors.length];
+
+/**
+ * "Match theme" colors, fitted to the cube they lie on: the theme's palette, in the same order and the same hues,
+ * with only the colors that blended into the cube made a little deeper (on pale cubes) or brighter (on dark ones).
+ * A palette the player picks for themselves is never changed.
+ */
+const FITTED: Record<string, Record<'light' | 'dark', string[]>> = {
+  classic: {
+    light: ['#d96b40', '#6fa99c', '#e48c29', '#a08fc4', '#357a68', '#e5876a', '#7c9db5', '#b03d6c'],
+    dark: ['#d96b40', '#6fa99c', '#eda850', '#a08fc4', '#4e927f', '#e5876a', '#7c9db5', '#ca5482'],
+  },
+  garden: {
+    light: ['#e8b53e', '#e38254', '#aa91cc', '#4f9ebc', '#f0dfb7', '#dd6a71', '#e2a4ac'],
+    dark: ['#e8b53e', '#e38254', '#aa91cc', '#4f9ebc', '#f0dfb7', '#dd6a71', '#e2a4ac'],
+  },
+  candy: {
+    light: ['#e3203a', '#1f7be0', '#d98007', '#7d35c4', '#4fa81f', '#ee6403', '#12a5a8', '#ee4f93'],
+    dark: ['#e3203a', '#1f7be0', '#d98007', '#7d35c4', '#4fa81f', '#ee6403', '#12a5a8', '#ee4f93'],
+  },
+  cabin: {
+    light: ['#e85f26', '#2f8a64', '#db8709', '#b580ba', '#51a5c6', '#c42d47', '#88a73a'],
+    dark: ['#e85f26', '#429a73', '#f8b42c', '#b580ba', '#56aacb', '#df495d', '#8fae42'],
+  },
+  winter: {
+    light: ['#2f74dc', '#df4a52', '#1f9e88', '#da8801', '#9377dc', '#c03a68', '#e67731'],
+    dark: ['#4a8ffa', '#ef595f', '#31a993', '#f7b52e', '#9b7fe5', '#e35b85', '#f0803c'],
+  },
+  zen: {
+    light: ['#e27945', '#5cab84', '#d98a0c', '#ac8bc5', '#54a2d4', '#d85f68', '#3597a0'],
+    dark: ['#f08652', '#5cab84', '#f5bd52', '#bf9dd8', '#5aa8da', '#df656e', '#41a1aa'],
+  },
+};
+
+/** The palette a theme uses when Arrow colors is set to "Match theme". */
+export function themePalette(look: { id: string; palette: string }, theme: 'light' | 'dark'): Palette {
+  const palette = paletteById(look.palette), colors = FITTED[look.id]?.[theme];
+  return colors ? { ...palette, colors } : palette;
+}

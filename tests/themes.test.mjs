@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LOOKS, lookById, lookFromLegacy } from '../src/themes.ts';
 import { hasFace } from '../src/creatures.ts';
-import { PALETTES, paletteById } from '../src/palettes.ts';
+import { PALETTES, paletteById, themePalette } from '../src/palettes.ts';
 
 test('every theme is complete and uses a real palette', () => {
   const ids = new Set();
@@ -50,4 +50,15 @@ test('old piece and material settings map to the closest theme', () => {
   assert.equal(lookFromLegacy('frost', 'classic').id, 'winter');
   assert.equal(lookFromLegacy('stone', 'classic').id, 'zen');
   assert.equal(lookFromLegacy('marble', null).id, 'classic');
+});
+
+test('colors fitted to a theme keep the palette\'s order, stay different from each other, and leave chosen palettes alone', () => {
+  for (const look of LOOKS) for (const theme of ['light', 'dark']) {
+    const base = paletteById(look.palette), fitted = themePalette(look, theme);
+    assert.equal(fitted.colors.length, base.colors.length);
+    assert.equal(new Set(fitted.colors).size, fitted.colors.length);
+    for (const c of fitted.colors) assert.match(c, /^#[0-9a-f]{6}$/);
+  }
+  assert.equal(paletteById('autumn').colors[2], '#f8b42c');
+  assert.deepEqual(themePalette(lookById('neon'), 'dark').colors, paletteById('neon').colors);
 });

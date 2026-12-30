@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { shopLight } from './gloss';
+import { calmFor } from './calm';
 import { buildPearls } from './pearls';
 import { Cover, LIGHT_STROKES, PETAL_STROKES, ROPE_STROKES, SHEET_STROKES, shadeGlass, shadeSheet } from './cover';
 import type { CoverPiece, GlassUniforms, IceUniforms, SheetFinish } from './cover';
@@ -294,6 +295,9 @@ export function buildCube(N: number, size: number, theme: Theme, grid: boolean, 
       glass.uEdge.value.set(t === 'light' ? '#c3cfe6' : '#9fb0dc');
       cover!.uniforms.uGrid.value = showGrid ? 0.34 : 0;
     }
+    const calm = calmFor(surface, t);
+    if (calm && 'toward' in calm) { const { r, g, b } = new THREE.Color(calm.toward); cover?.uniforms.uCalm.value.set(r, g, b, calm.by); }
+    else cover?.uniforms.uCalm.value.set(0, 0, 0, calm ? -calm.deeper : 0);
     core.material = sheet ?? mat;
     shadowMat.map?.dispose();
     shadowMat.map = shadowTexture(t === 'light' && FLOOR_SHADOW[surface] || PALETTE[t].shadow, t === 'light' ? 0.5 : 0.75);
