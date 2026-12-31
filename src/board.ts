@@ -10,10 +10,11 @@ export type Theme = 'light' | 'dark';
 /** Cube surfaces. Each theme (src/themes.ts) picks one. */
 export type MaterialId = 'paper' | 'garden' | 'wood' | 'stone' | 'frost' | 'icing' | 'neon';
 
-// Warm paper by day, deep teal by night, with a light grid and a dot in each cell.
+// Warm paper by day, navy by night, with a light grid and a dot in each cell. The lights change the color:
+// the navy shows on screen as #0f2b51, which sets it apart from the teal background.
 const PALETTE = {
   light: { face: '#f0f3ed', line: '#b3c3bd', dot: '#a6b8b1', shadow: '78,52,26' },
-  dark: { face: '#36525a', line: '#5f7d85', dot: '#7796a0', shadow: '0,0,0' },
+  dark: { face: '#2f4774', line: '#5f7295', dot: '#778bb0', shadow: '0,0,0' },
 };
 
 function faceTexture(N: number, theme: Theme, grid: boolean) {
