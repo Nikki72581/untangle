@@ -108,7 +108,7 @@ Import the GitHub repo at vercel.com/new; it detects Vite (build `npm run build`
 
 Garden has a smooth living-leaf cube with one macro leaf image across each face, plus soft-focus garden scenery (`public/art/garden/leaf.webp` and `garden-bokeh.webp`). Slim, gently curved 3D stems finish in pointed, satin-sculpted petals with a subtle midrib, rather than creatures with faces. `src/cover.ts` follows their silhouette with a soft contact shadow. The old [silk inchworm study](docs/art/garden-silk-reference.webp) is retained as a historical design reference, not the current direction. The pictures have plain-color fallbacks and are cached for offline play. The theme's ID, puzzle paths, tap targets and save format are unchanged.
 
-Classic Paper is deliberately plain: a warm paper cube by day and deep teal by night, with a light grid and a dot in each cell, and arrows cut from thick card (the `cutout` piece style). Its paper grain is `public/art/classic/paper.webp`, drawn by `docs/art/paper.py`. `src/cover.ts` also gives the arrows their soft shadows.
+Classic Paper is deliberately plain: a warm paper cube by day and navy by night, against the teal background, with a light grid and a dot in each cell, and arrows cut from thick card (the `cutout` piece style). Its paper grain is `public/art/classic/paper.webp`, drawn by `docs/art/paper.py`. `src/cover.ts` also gives the arrows their soft shadows.
 
 Every theme's arrows share one shape: a slim strip with a plain rounded end, curved turns and a broad head. Garden uses a narrower stem and a sculpted pointed petal instead.
 
