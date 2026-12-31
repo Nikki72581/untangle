@@ -19,7 +19,7 @@ test('every theme is complete and uses a real palette', () => {
 
 test('botanical paths keep the original garden theme identity but remove faces', () => {
   const garden = lookById('garden');
-  assert.equal(garden.name, 'Botanical Garden');
+  assert.equal(garden.name, 'Garden');
   assert.equal(garden.pieces, 'botanical');
   assert.ok(LOOKS.every(look => !hasFace(look.pieces)));
   assert.equal(garden.surface, 'garden');
