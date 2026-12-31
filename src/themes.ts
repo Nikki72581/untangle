@@ -21,7 +21,7 @@ export interface Look {
 
 export const LOOKS: Look[] = [
   { id: 'classic', name: 'Classic Paper', description: 'Clean arrows on warm paper', pieces: 'cutout', surface: 'paper', palette: 'classic' },
-  { id: 'garden', name: 'Botanical Garden', description: 'Petal paths on a living leaf', pieces: 'botanical', surface: 'garden', palette: 'garden' },
+  { id: 'garden', name: 'Garden', description: 'Petal paths on a living leaf', pieces: 'botanical', surface: 'garden', palette: 'garden' },
   { id: 'candy', name: 'Candy Shop', description: 'Rainbow candy on cream icing', pieces: 'candy', surface: 'icing', palette: 'candy' },
   { id: 'cabin', name: 'Woodland Cabin', description: 'Painted arrows on maple and walnut', pieces: 'painted', surface: 'wood', palette: 'autumn' },
   { id: 'winter', name: 'Winter Frost', description: 'Bright arrows on a block of ice', pieces: 'painted', surface: 'frost', palette: 'night' },
